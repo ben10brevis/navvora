@@ -11,7 +11,7 @@
 <main id="cinemaPlayer" class="cinema-player-shell">
  <video id="video" playsinline preload="metadata"></video>
  <div class="video-shade top-shade"></div><div class="video-shade bottom-shade"></div>
- <div id="playerOverlay" class="playback-state"><span class="state-spinner"></span><span id="stateText">Choose a source to start playback</span></div>
+ <div id="playerOverlay" class="playback-state"><span class="state-spinner"></span><span id="stateText">Choose a source to start playback</span><div id="loadingProgress" class="loading-progress" hidden><div class="loading-progress-track"><i id="loadingProgressFill"></i></div><span id="loadingPercent"></span></div></div>
  <div class="tap-zones"><button class="tap-zone left" id="tapBack" aria-label="Seek backward"></button><button class="tap-zone center" id="tapToggle" aria-label="Toggle playback"></button><button class="tap-zone right" id="tapForward" aria-label="Seek forward"></button></div>
  <header class="cinema-top controls-visible">
   <a class="back-button" href="index.html" aria-label="Back">‹</a>

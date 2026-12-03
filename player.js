@@ -24,4 +24,4 @@ $("subtitleList").addEventListener("click",e=>{const b=e.target.closest("[data-s
 $("fullscreen").addEventListener("click",()=>{const box=$("video").parentElement;if(box.requestFullscreen)box.requestFullscreen();});
 $("retry").addEventListener("click",discover);
 $("video").addEventListener("error",()=>{$("playerOverlay").style.display="grid";$("playerOverlay").textContent="This source could not be played by your browser. Try another source.";});
-discover();
+if(type==="series")loadEpisodes();else discover();

@@ -1620,3 +1620,8 @@ button,a,input { -webkit-tap-highlight-color:transparent; }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
 }
+
+/* Addon-powered browser player entry points */
+.addon-watch-btn{background:linear-gradient(135deg,#f04458,#a52b4c)!important;color:#fff!important;border:1px solid #ff9aa7!important;box-shadow:0 8px 28px #e5091433}
+.nav-right .join:first-of-type{border-color:#f16b7b66;background:#f044581a}
+@media(max-width:600px){.nav-right{gap:6px}.nav-right .join{padding:9px 10px;font-size:8px}.nav-tag{display:none}}

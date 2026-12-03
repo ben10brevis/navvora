@@ -17,7 +17,6 @@ export function addonEndpoint(base, kind, type, id, extra = {}) {
   const url = new URL(base);
   const path = url.pathname.replace(/manifest\.json$/i, "").replace(/\/$/, "");
   url.pathname = path + "/" + kind + "/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json";
-  url.search = "";
   Object.entries(extra).forEach(([key, value]) => { if (value !== "" && value != null) url.searchParams.set(key, value); });
   return url.href;
 }

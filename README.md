@@ -60,3 +60,14 @@ Movie detail pages also provide **Watch with Addons**. Navvora resolves the TMDB
 - Torrent/P2P, DRM-protected streams, YouTube-only streams, and sources requiring custom HTTP headers are not directly playable by the browser player.
 - Configurable addons should be installed using their configured manifest URL. A full native Stremio addon configuration UI and non-web playback engines are not part of this first web implementation.
 - Only use addons and streams you are authorized to access. Navvora does not host media.
+
+
+### Hybrid codec playback
+
+The CinemaOS-style player keeps its existing native HTML video + hls.js + dash.js path for normal browser-compatible sources. When a direct source is identified as HEVC/H.265 without native browser support, or uses a container such as MKV/AVI that the native video element cannot open, the player lazy-loads the Apache-2.0 `movi-player` 0.4.1 engine from jsDelivr. That engine provides a WebCodecs hardware-first path with FFmpeg WebAssembly software fallback, and can also take over when HLS/DASH playback fails. The existing Navvora controls remain the outer UI.
+
+- The decoder is loaded only when needed; normal H.264 playback does not download the extra decoder bundle.
+- Decoding happens on the viewer's device; Navvora does not add server-side transcoding or upload media to a conversion service.
+- First use of the advanced engine requires downloading its browser-side code/WASM. High-resolution software decoding can use substantial CPU, RAM and battery, especially on mobile.
+- Browser support, source CORS/range behavior, request headers, DRM and provider availability still affect playback. No browser player can guarantee every third-party source.
+- If the advanced engine cannot load or decode a source, select another addon source or a compatible H.264/AAC quality.

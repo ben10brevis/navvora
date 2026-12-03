@@ -213,6 +213,17 @@ const BOT_USERNAME = "navvorabot";
     $("modalCast").textContent = "";
     $("modalSave").textContent = isSaved(movie.id) ? "♥ Saved to Watchlist" : "♡ Save to Watchlist";
     $("modalSave").classList.toggle("saved", isSaved(movie.id));
+    let addonWatch = $("modalAddonWatch");
+    if (!addonWatch) {
+      addonWatch = document.createElement("a");
+      addonWatch.id = "modalAddonWatch";
+      addonWatch.className = "cta addon-watch-btn";
+      addonWatch.textContent = "▶ Watch with Addons";
+      addonWatch.target = "_self";
+      $("modalSave").parentElement.insertBefore(addonWatch, $("modalSave"));
+    }
+    const watchParams = new URLSearchParams({ tmdb: String(movie.id), type: "movie", title: movie.title || "Movie" });
+    addonWatch.href = "player.html?" + watchParams.toString();
     $("modalFilesCount").textContent = "LOADING";
     loadMovieFiles(movie);
     try {

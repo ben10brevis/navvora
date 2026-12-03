@@ -28,3 +28,6 @@
 .source-chip{font-style:normal;font-size:9px;font-weight:600;letter-spacing:.2px;color:#e9e6df;background:#ffffff12;border:1px solid #ffffff12;border-radius:5px;padding:4px 6px}
 .source-card.active .source-chip{border-color:#e7b86c55;background:#e7b86c12}
 @media(max-width:650px){.source-filter-row{grid-template-columns:1fr 1.5fr auto;gap:6px}.source-filter-label{font-size:8px}.source-chip{font-size:8px;padding:4px 5px}}
+
+/* Live media loading progress */
+.loading-progress{width:min(260px,68vw);display:flex;align-items:center;gap:10px;margin-top:2px}.loading-progress[hidden]{display:none}.loading-progress-track{height:4px;flex:1;overflow:hidden;border-radius:10px;background:#ffffff30}.loading-progress-track i{display:block;width:0;height:100%;border-radius:inherit;background:var(--accent);transition:width .18s ease}.loading-progress>span{min-width:34px;text-align:right;font-size:10px;font-variant-numeric:tabular-nums;color:#f4e4c9}

@@ -1625,3 +1625,8 @@ button,a,input { -webkit-tap-highlight-color:transparent; }
 .addon-watch-btn{background:linear-gradient(135deg,#f04458,#a52b4c)!important;color:#fff!important;border:1px solid #ff9aa7!important;box-shadow:0 8px 28px #e5091433}
 .nav-right .join:first-of-type{border-color:#f16b7b66;background:#f044581a}
 @media(max-width:600px){.nav-right{gap:6px}.nav-right .join{padding:9px 10px;font-size:8px}.nav-tag{display:none}}
+
+/* Multiple safe Telegram destinations when duplicate legacy index rows are grouped. */
+.tg-file-links,.edition-links{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tg-file-links{flex:1 1 100%}
+.edition-links a{display:inline-flex;align-items:center;gap:6px}

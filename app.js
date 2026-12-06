@@ -175,11 +175,11 @@ const BOT_USERNAME = "navvorabot";
   }
   function renderMovieFiles(items) {
     const root = $("modalFiles");
-    if (!root) return;
+    if (!root) return 0;
     const grouped = groupDuplicateFileEditions(items);
     if (!grouped.length) {
       root.innerHTML = '<div class="files-empty">No matching Telegram files are indexed for this title yet.</div>';
-      return;
+      return 0;
     }
     root.innerHTML = grouped.map(file => {
       const tags = [
@@ -203,6 +203,7 @@ const BOT_USERNAME = "navvorabot";
           </div>
         </article>`;
     }).join("");
+    return grouped.length;
   }
 
   async function loadMovieFiles(movie) {
@@ -215,8 +216,7 @@ const BOT_USERNAME = "navvorabot";
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || "Telegram file lookup failed.");
       if (!activeModalMovie || Number(activeModalMovie.id) !== Number(movie.id)) return;
-      renderMovieFiles(Array.isArray(data.items) ? data.items : []);
-      const count = Array.isArray(data.items) ? data.items.length : 0;
+      const count = renderMovieFiles(Array.isArray(data.items) ? data.items : []) || 0;
       $("modalFilesCount").textContent = count ? count + " AVAILABLE" : "0 AVAILABLE";
     } catch (error) {
       if (!activeModalMovie || Number(activeModalMovie.id) !== Number(movie.id)) return;

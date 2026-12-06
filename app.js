@@ -36,6 +36,34 @@ const BOT_USERNAME = "navvorabot";
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[c]));
 
+  // Normalize legacy Telegram captions before showing or grouping file editions.
+  const cleanFileLabel = value => String(value ?? "")
+    .replace(/@[A-Za-z0-9_]{3,}/g, " ")
+    .replace(/\\*+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const fileEditionKey = item => cleanFileLabel(item.index_title || item.title)
+    .toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const groupDuplicateFileEditions = items => {
+    const groups = new Map();
+    for (const item of items || []) {
+      const key = fileEditionKey(item);
+      if (!key) continue;
+      if (!groups.has(key)) groups.set(key, { ...item, _navvoraLinks: [], _navvoraItems: [] });
+      const group = groups.get(key);
+      group._navvoraItems.push(item);
+      const url = String(item.bot_url || "");
+      if (/^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=[A-Za-z0-9_-]+$/.test(url) && !group._navvoraLinks.includes(url)) {
+        group._navvoraLinks.push(url);
+      }
+      if (!group.size && item.size) group.size = item.size;
+      if (!group.quality && item.quality) group.quality = item.quality;
+      group.languages = [...new Set([...(group.languages || []), ...(Array.isArray(item.languages) ? item.languages : [])])];
+      group.file_count = Math.max(Number(group.file_count || 0), Number(item.file_count || 0));
+    }
+    return [...groups.values()];
+  };
+
   function siteBotPayload(title) {
     const words = String(title || "").trim().toLowerCase().match(/[^\W_]+/g) || [];
     const clean = words.filter(w => /^[a-z0-9]+$/i.test(w)).slice(0, 8);
@@ -148,29 +176,30 @@ const BOT_USERNAME = "navvorabot";
   function renderMovieFiles(items) {
     const root = $("modalFiles");
     if (!root) return;
-    if (!items.length) {
+    const grouped = groupDuplicateFileEditions(items);
+    if (!grouped.length) {
       root.innerHTML = '<div class="files-empty">No matching Telegram files are indexed for this title yet.</div>';
       return;
     }
-    root.innerHTML = items.map(file => {
-      const url = String(file.bot_url || "");
-      const safeUrl = /^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=[A-Za-z0-9_-]+$/.test(url) ? url : "";
+    root.innerHTML = grouped.map(file => {
       const tags = [
         file.quality || "",
-        ...(Array.isArray(file.languages) ? file.languages.slice(0, 2).map(x => String(x).toUpperCase()) : []),
+        ...(Array.isArray(file.languages) ? file.languages.slice(0, 3).map(x => String(x).toUpperCase()) : []),
         file.season ? "S" + String(file.season).padStart(2, "0") + (file.episode ? "E" + String(file.episode).padStart(2, "0") : "") : "",
-        Number(file.file_count || 0) > 1 ? Number(file.file_count) + " files" : ""
+        Number(file.file_count || 0) > 1 ? Number(file.file_count) + " files" : "",
+        file._navvoraItems.length > 1 ? file._navvoraItems.length + " matching entries" : ""
       ].filter(Boolean);
+      const links = file._navvoraLinks;
       return `
         <article class="tg-file-card">
           <div class="tg-file-main">
-            <h3>${esc(file.title || file.index_title || "Telegram file")}</h3>
-            <p class="tg-file-index">${esc(file.index_title || "")}</p>
+            <h3>${esc(cleanFileLabel(file.title || file.index_title || "Telegram file"))}</h3>
+            <p class="tg-file-index">${esc(cleanFileLabel(file.index_title || ""))}</p>
             <div class="tg-file-tags">${tags.map(tag => `<span>${esc(tag)}</span>`).join("")}</div>
           </div>
           <div class="tg-file-bottom">
             <span class="tg-file-size">${esc(file.size || "Size unavailable")}</span>
-            ${safeUrl ? `<a class="tg-file-button" href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer">➤ &nbsp; Get on Telegram</a>` : '<span class="tg-file-unavailable">Telegram link unavailable</span>'}
+            <div class="tg-file-links">${links.length ? links.map((url, i) => `<a class="tg-file-button" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${links.length > 1 ? "➤ &nbsp; Open link " + (i + 1) : "➤ &nbsp; Get on Telegram"}</a>`).join("") : '<span class="tg-file-unavailable">Telegram link unavailable</span>'}</div>
           </div>
         </article>`;
     }).join("");

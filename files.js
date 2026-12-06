@@ -13,6 +13,31 @@
   const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   }[ch]));
+
+  const cleanFileLabel = value => String(value ?? "")
+    .replace(/@[A-Za-z0-9_]{3,}/g, " ")
+    .replace(/\*+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const fileEditionKey = item => cleanFileLabel(item.index_title || item.title)
+    .toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const groupDuplicateFileEditions = items => {
+    const groups = new Map();
+    for (const item of items || []) {
+      const key = fileEditionKey(item);
+      if (!key) continue;
+      if (!groups.has(key)) groups.set(key, { ...item, _navvoraLinks: [], _navvoraItems: [] });
+      const group = groups.get(key);
+      group._navvoraItems.push(item);
+      const url = safeBotUrl(item.bot_url);
+      if (url && !group._navvoraLinks.includes(url)) group._navvoraLinks.push(url);
+      if (!group.size && item.size) group.size = item.size;
+      if (!group.quality && item.quality) group.quality = item.quality;
+      group.languages = [...new Set([...(group.languages || []), ...(Array.isArray(item.languages) ? item.languages : [])])];
+      group.file_count = Math.max(Number(group.file_count || 0), Number(item.file_count || 0));
+    }
+    return [...groups.values()];
+  };
   const status = (message, mode = "loading") => {
     $("fileStatus").className = "file-status " + mode;
     $("fileStatus").innerHTML = (mode === "loading" ? '<span class="file-pulse"></span>' : "") + esc(message);
@@ -25,30 +50,32 @@
     return (value / Math.pow(1024,index)).toFixed(index > 1 ? 2 : 1) + " " + units[index];
   };
   const render = items => {
-    $("editionCount").textContent = items.length + (items.length === 1 ? " EDITION" : " EDITIONS");
+    const grouped = groupDuplicateFileEditions(items);
+    $("editionCount").textContent = grouped.length + (grouped.length === 1 ? " EDITION" : " EDITIONS");
     $("fileIntro").textContent = "We found these indexed editions. Pick the quality or version you want to open in Telegram.";
     status("CATALOGUE MATCHES FOUND","success");
-    $("editionList").innerHTML = items.map((item,index) => {
+    $("editionList").innerHTML = grouped.map((item,index) => {
       const tags = [
         item.quality || "QUALITY NOT LABELLED",
         ...(Array.isArray(item.languages) ? item.languages.slice(0,3).map(x => String(x).toUpperCase()) : []),
         item.season ? "S" + String(item.season).padStart(2,"0") + (item.episode ? " · E" + String(item.episode).padStart(2,"0") : "") : "",
-        Number(item.file_count || 0) > 1 ? item.file_count + " FILES" : ""
+        Number(item.file_count || 0) > 1 ? item.file_count + " FILES" : "",
+        item._navvoraItems.length > 1 ? item._navvoraItems.length + " MATCHED ENTRIES" : ""
       ].filter(Boolean);
-      const link = safeBotUrl(item.bot_url);
       const count = Math.max(1, Number(item.file_count || 1));
+      const links = item._navvoraLinks;
       return `
         <article class="edition-card" style="--card-order:${index}">
           <div class="edition-index">${String(index + 1).padStart(2,"0")}</div>
           <div class="edition-info">
-            <h3>${esc(item.title || item.index_title || title)}</h3>
-            <p>${esc(item.index_title || "Navvora indexed edition")}</p>
+            <h3>${esc(cleanFileLabel(item.title || item.index_title || title))}</h3>
+            <p>${esc(cleanFileLabel(item.index_title || "Navvora indexed edition"))}</p>
             <div class="edition-tags">${tags.map(tag => `<span>${esc(tag)}</span>`).join("")}</div>
           </div>
           <div class="edition-facts">
             <strong>${esc(item.size || formatSize(item.size_bytes))}</strong>
             <span>${count} ${count === 1 ? "ITEM" : "ITEMS"}</span>
-            <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">OPEN IN TELEGRAM <span>↗</span></a>
+            <div class="edition-links">${links.length ? links.map((link,i) => `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${links.length > 1 ? "OPEN LINK " + (i + 1) : "OPEN IN TELEGRAM"} <span>↗</span></a>`).join("") : '<span>TELEGRAM LINK UNAVAILABLE</span>'}</div>
           </div>
         </article>`;
     }).join("");

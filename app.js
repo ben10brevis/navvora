@@ -39,7 +39,7 @@ const BOT_USERNAME = "navvorabot";
   // Normalize legacy Telegram captions before showing or grouping file editions.
   const cleanFileLabel = value => String(value ?? "")
     .replace(/@[A-Za-z0-9_]{3,}/g, " ")
-    .replace(/\\*+/g, "")
+    .replace(/\*+/g, "")
     .replace(/\s+/g, " ")
     .trim();
   const fileEditionKey = item => cleanFileLabel(item.index_title || item.title)

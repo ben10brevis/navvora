@@ -26,6 +26,17 @@ import {
   tmdbFetch,
   TMDB_IMG,
 } from "./api.js";
+import {
+  initAuthAndSync,
+  signInWithGoogle,
+  signOutGoogle,
+  syncNow,
+  scheduleCloudPush,
+  getSyncPrefs,
+  saveSyncPrefs,
+  onAuthOrSyncChange,
+  getCurrentUser,
+} from "./sync.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) =>
@@ -406,6 +417,7 @@ $("modalWatchlistBtn").addEventListener("click", () => {
     id: activeModalItem.tmdbId || activeModalItem.id,
   });
   updateModalWatchlistBtn();
+  scheduleCloudPush();
   toast(added ? "Added to Watchlist" : "Removed from Watchlist");
 });
 
@@ -554,6 +566,7 @@ async function installAddonUrl(rawUrl) {
   addons.push({ url, manifest, enabled: true, installedAt: Date.now() });
   saveAddons(addons);
   renderAddonsList();
+  scheduleCloudPush();
   toast(`Installed ${manifest.name}`);
 }
 
@@ -586,10 +599,12 @@ $("addonsList").addEventListener("click", (e) => {
     addons[i].enabled = addons[i].enabled === false;
     saveAddons(addons);
     renderAddonsList();
+    scheduleCloudPush();
   } else if (remove) {
     addons.splice(Number(remove.dataset.addonRemove), 1);
     saveAddons(addons);
     renderAddonsList();
+    scheduleCloudPush();
   }
 });
 
@@ -633,6 +648,7 @@ $("pluginInstallForm").addEventListener("submit", async (e) => {
     savePluginRepos(repos);
     $("pluginUrlInput").value = "";
     renderPluginsList();
+    scheduleCloudPush();
     toast(`Added ${repo.name} (${repo.scrapers.length} scrapers)`);
   } catch (err) {
     toast(err.message);
@@ -647,11 +663,13 @@ $("pluginsList").addEventListener("click", (e) => {
     repos.splice(Number(rem.dataset.pluginRemove), 1);
     savePluginRepos(repos);
     renderPluginsList();
+    scheduleCloudPush();
   } else if (tog) {
     const [ri, si] = tog.dataset.scraperToggle.split(":").map(Number);
     repos[ri].scrapers[si].enabled = repos[ri].scrapers[si].enabled === false;
     savePluginRepos(repos);
     renderPluginsList();
+    scheduleCloudPush();
   }
 });
 
@@ -665,6 +683,7 @@ $("saveDebridBtn").addEventListener("click", () => {
     provider: $("debridProvider").value,
     apiKey: $("debridApiKey").value.trim(),
   });
+  scheduleCloudPush();
   toast("Debrid configuration saved");
 });
 
@@ -697,6 +716,7 @@ $("ottThemeChips").addEventListener("click", (e) => {
   if (!c) return;
   saveSettings({ ottTheme: c.dataset.ott });
   renderSettingsForm();
+  scheduleCloudPush();
   toast(`Theme: ${c.textContent}`);
 });
 $("colorModeChips").addEventListener("click", (e) => {
@@ -704,10 +724,12 @@ $("colorModeChips").addEventListener("click", (e) => {
   if (!c) return;
   saveSettings({ colorMode: c.dataset.mode });
   renderSettingsForm();
+  scheduleCloudPush();
 });
 $("blurSlider").addEventListener("input", (e) => {
   $("blurVal").textContent = e.target.value;
   saveSettings({ glassBlur: Number(e.target.value) });
+  scheduleCloudPush();
 });
 $("saveSettingsBtn").addEventListener("click", () => {
   saveSettings({
@@ -715,12 +737,79 @@ $("saveSettingsBtn").addEventListener("click", () => {
     ffmpegMode: $("ffmpegModeSelect").value,
     tmdbKey: $("tmdbKeyInput").value.trim() || getSettings().tmdbKey,
   });
+  scheduleCloudPush();
   toast("Settings saved");
+});
+
+// Google Auth & Cloud Sync UI
+function renderAuthAndSyncUI(statusText = null) {
+  const user = getCurrentUser();
+  const topBtn = $("authTopBtn");
+  const signInBtn = $("googleSignInBtn");
+  const syncBtn = $("syncNowBtn");
+  const signOutBtn = $("googleSignOutBtn");
+  const summary = $("syncAccountSummary");
+  const statusEl = $("syncStatusText");
+
+  if (user) {
+    const label = user.email || user.user_metadata?.full_name || "Google Account";
+    topBtn.textContent = label.split("@")[0];
+    signInBtn.hidden = true;
+    syncBtn.hidden = false;
+    signOutBtn.hidden = false;
+    summary.textContent = `Signed in as ${label}. All selected categories sync automatically across NavPlay Web & Mobile/TV.`;
+  } else {
+    topBtn.textContent = "Sign in with Google";
+    signInBtn.hidden = false;
+    syncBtn.hidden = true;
+    signOutBtn.hidden = true;
+    summary.textContent =
+      "Sign in with Google via Supabase to sync all addons, JS plugins, Debrid, watchlist, progress, and settings across devices.";
+  }
+  if (statusText) statusEl.textContent = statusText;
+
+  const prefs = getSyncPrefs();
+  document.querySelectorAll("[data-sync-pref]").forEach((cb) => {
+    cb.checked = prefs[cb.dataset.syncPref] !== false;
+  });
+}
+
+$("authTopBtn").addEventListener("click", () => {
+  if (getCurrentUser()) switchView("settings");
+  else signInWithGoogle().catch((e) => toast(e.message));
+});
+$("googleSignInBtn").addEventListener("click", () => {
+  signInWithGoogle().catch((e) => toast(e.message));
+});
+$("googleSignOutBtn").addEventListener("click", () => {
+  signOutGoogle().catch((e) => toast(e.message));
+});
+$("syncNowBtn").addEventListener("click", async () => {
+  const ok = await syncNow();
+  toast(ok ? "Synced with Google account" : "Sync failed");
+});
+$("syncPrefsList").addEventListener("change", (e) => {
+  const cb = e.target.closest("[data-sync-pref]");
+  if (!cb) return;
+  saveSyncPrefs({ [cb.dataset.syncPref]: cb.checked });
+  scheduleCloudPush();
+});
+
+onAuthOrSyncChange(({ statusText }) => {
+  renderAuthAndSyncUI(statusText);
+  renderContinueWatching();
+  renderAddonsList();
+  renderPluginsList();
+  renderDebridForm();
+  renderWatchlist();
+  renderSettingsForm();
 });
 
 // Init
 async function init() {
   applyThemeSettings();
+  renderAuthAndSyncUI();
+  initAuthAndSync().catch(() => {});
   const health = await checkBackendHealth();
   const badge = $("backendBadge");
   if (health.ok) {

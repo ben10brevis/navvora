@@ -20,6 +20,7 @@ import {
   buildSubtitleUrl,
   tmdbFetch,
 } from "./js/api.js";
+import { initAuthAndSync, scheduleCloudPush } from "./js/sync.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -600,6 +601,7 @@ $("cinemaPlayer").addEventListener("mousemove", showControls);
 
 async function init() {
   await checkBackendHealth();
+  initAuthAndSync().catch(() => {});
   const pending = getPendingPlayback();
 
   progressSaveTimer = setInterval(() => {
@@ -609,6 +611,7 @@ async function init() {
         currentTime: video.currentTime,
         duration: video.duration || 0,
       });
+      scheduleCloudPush();
     }
   }, 5000);
 

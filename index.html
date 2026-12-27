@@ -32,6 +32,7 @@
       <span class="status-dot" id="backendBadge" title="Local Node CORS/FFmpeg Proxy status">
         <i></i><span>Checking…</span>
       </span>
+      <button class="btn sm glass-dark" id="authTopBtn" title="Google Account & Cloud Sync">Sign in with Google</button>
       <button class="icon-btn" id="quickThemeBtn" title="Switch Light / AMOLED">◐</button>
     </div>
   </header>
@@ -194,6 +195,40 @@
       </div>
 
       <div class="panel-grid">
+        <!-- Google Account & Cloud Sync -->
+        <div class="card-box glass">
+          <h3>Google Account &amp; Cloud Sync</h3>
+          <p class="muted" id="syncAccountSummary">Sign in with Google via Supabase to sync all addons, JS plugins, Debrid, watchlist, progress, and settings across devices.</p>
+          <div class="hero-actions" style="margin-bottom:14px">
+            <button class="btn primary sm" id="googleSignInBtn" type="button">Sign in with Google</button>
+            <button class="btn sm" id="syncNowBtn" type="button" hidden>↻ Sync Now</button>
+            <button class="btn sm danger" id="googleSignOutBtn" type="button" hidden>Sign Out</button>
+          </div>
+          <div id="syncStatusText" style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px">Not signed in</div>
+          <div class="list-stack" id="syncPrefsList">
+            <label class="list-item" style="cursor:pointer">
+              <span class="list-item-main"><strong>Addons &amp; JS Plugins</strong><small>Stremio addons and Nuvio JS plugin repositories</small></span>
+              <input type="checkbox" data-sync-pref="addonsAndPlugins" checked />
+            </label>
+            <label class="list-item" style="cursor:pointer">
+              <span class="list-item-main"><strong>Watchlist &amp; Library</strong><small>Saved movies and series</small></span>
+              <input type="checkbox" data-sync-pref="watchlist" checked />
+            </label>
+            <label class="list-item" style="cursor:pointer">
+              <span class="list-item-main"><strong>Continue Watching &amp; Progress</strong><small>Playback timestamps across devices</small></span>
+              <input type="checkbox" data-sync-pref="progress" checked />
+            </label>
+            <label class="list-item" style="cursor:pointer">
+              <span class="list-item-main"><strong>Appearance &amp; Settings</strong><small>OTT theme, color mode, blur, proxy options</small></span>
+              <input type="checkbox" data-sync-pref="settings" checked />
+            </label>
+            <label class="list-item" style="cursor:pointer">
+              <span class="list-item-main"><strong>Debrid Accounts</strong><small>Real-Debrid, TorBox, AllDebrid, Premiumize</small></span>
+              <input type="checkbox" data-sync-pref="debrid" checked />
+            </label>
+          </div>
+        </div>
+
         <div class="card-box glass">
           <h3>OTT Experience Theme</h3>
           <p class="muted">Switch between NavPlay's 4 signature OTT themes.</p>

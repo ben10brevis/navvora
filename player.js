@@ -198,11 +198,35 @@ function bindMediaEvents(media) {
   media.addEventListener("playing", () => {
     if (media === video) hideState();
   });
-  media.addEventListener("timeupdate", () => {
+  media.addEventListener("timeupdate", async () => {
     if (media !== video || !Number.isFinite(video.duration)) return;
     $("currentTime").textContent = fmt(video.currentTime);
     $("duration").textContent = fmt(video.duration);
     $("seekBar").value = String((video.currentTime / video.duration) * 1000);
+
+    // Runtime silent-audio detection (Chrome/Edge/Brave: AC3/EAC3/DTS decodes 0 audio bytes)
+    const s = streams[activeStream];
+    if (
+      s &&
+      mediaEngine === "native" &&
+      !video.paused &&
+      !video.muted &&
+      video.currentTime > 1.8 &&
+      !s._triedAudioFix &&
+      typeof video.webkitAudioDecodedByteCount === "number" &&
+      video.webkitAudioDecodedByteCount === 0
+    ) {
+      s._triedAudioFix = true;
+      const backend = getBackendStatus();
+      if (backend.streamProxy && backend.ffmpeg) {
+        toast("No audio decoded — remuxing audio to AAC…");
+        stopEngines();
+        playUrlWithEngine(buildStreamProxyUrl(s.url, s.headers, "remux"), s, true);
+      } else {
+        toast("No audio decoded — switching to WASM audio decoder…");
+        await fallbackToMovi("Decoding audio in WASM…", true);
+      }
+    }
   });
   media.addEventListener("error", async () => {
     if (media !== video) return;
@@ -238,7 +262,7 @@ async function loadMoviLibrary() {
   return moviLoadPromise;
 }
 
-async function fallbackToMovi(reason = "Trying advanced decoder…") {
+async function fallbackToMovi(reason = "Trying advanced decoder…", forceWasm = false) {
   const s = streams[activeStream];
   if (!s?.url || mediaEngine === "movi") return false;
   const backend = getBackendStatus();
@@ -250,12 +274,12 @@ async function fallbackToMovi(reason = "Trying advanced decoder…") {
     if (!moviPlayer) {
       moviPlayer = document.createElement("movi-player");
       moviPlayer.id = "moviVideo";
-      moviPlayer.setAttribute("engine", "wasm shaka dashjs hlsjs native");
       moviPlayer.setAttribute("fallback", "native");
-      moviPlayer.setAttribute("preload", "metadata");
+      moviPlayer.setAttribute("preload", "auto");
       moviPlayer.style.cssText = "position:absolute;inset:0;width:100%;height:100%;background:#000;z-index:0";
       bindMediaEvents(moviPlayer);
     }
+    moviPlayer.setAttribute("engine", forceWasm ? "wasm" : "wasm shaka dashjs hlsjs native");
     if (moviPlayer.parentElement !== $("cinemaPlayer")) {
       $("cinemaPlayer").insertBefore(moviPlayer, $("cinemaPlayer").firstChild);
     }
@@ -263,12 +287,14 @@ async function fallbackToMovi(reason = "Trying advanced decoder…") {
     nativeVideo.style.display = "none";
     video = moviPlayer;
     mediaEngine = "movi";
+    moviPlayer.muted = false;
+    moviPlayer.volume = 1;
     if (s.headers && Object.keys(s.headers).length) {
       moviPlayer.setAttribute("headers", JSON.stringify(s.headers));
     }
     moviPlayer.src = playTarget;
     await Promise.resolve();
-    moviPlayer.play?.().catch(() => {});
+    moviPlayer.play?.().catch(() => showState("Press play to begin playback."));
     return true;
   } catch {
     restoreNativeVideo();
@@ -603,15 +629,23 @@ function playUrlWithEngine(playableUrl, s, isTranscoded = false) {
         }
       },
     });
-    hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      updateLoadProgress(96, "Preparing playback");
-      if (hls.audioTracks?.length && hls.audioTrack < 0) {
+    const selectBestHlsAudio = () => {
+      if (!hls?.audioTracks?.length) return;
+      const aacIdx = hls.audioTracks.findIndex((t) => /mp4a|aac|opus/i.test(t.audioCodec || ""));
+      if (aacIdx >= 0 && hls.audioTrack !== aacIdx) {
+        hls.audioTrack = aacIdx;
+      } else if (hls.audioTrack < 0) {
         hls.audioTrack = 0;
       }
+    };
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      updateLoadProgress(96, "Preparing playback");
+      selectBestHlsAudio();
       video.muted = false;
       video.volume = 1;
       video.play().catch(() => showState("Press play to begin playback."));
     });
+    hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, selectBestHlsAudio);
     hls.on(Hls.Events.ERROR, (_, d) => {
       if (d.fatal) {
         if (backend.ok && backend.ffmpeg && !s._triedTranscode) {
@@ -829,7 +863,7 @@ $("panelContent").addEventListener("click", async (e) => {
       playUrlWithEngine(buildStreamProxyUrl(cur.url, cur.headers, "remux"), cur, true);
       toast("Remuxing audio to AAC…");
     } else {
-      await fallbackToMovi("Switching to WASM audio decoder…");
+      await fallbackToMovi("Switching to WASM audio decoder…", true);
     }
     return;
   }

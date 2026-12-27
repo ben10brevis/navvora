@@ -285,42 +285,78 @@ async function resolveMediaId() {
 
 async function discoverAndAutoPlay(streamId = currentStreamId) {
   currentStreamId = streamId;
+  streams = [];
+  activeStream = -1;
   showState("Finding preferred stream…", true);
-  try {
-    await resolveMediaId();
-  } catch {}
-  if (!currentStreamId) currentStreamId = id;
-
-  const queryId =
-    type === "series" && !String(currentStreamId).includes(":")
-      ? `${currentStreamId}:${urlSeason}:${urlEpisode}`
-      : currentStreamId;
-
-  const [addonStreams, pluginStreams] = await Promise.all([
-    queryId ? fetchAddonStreams(getAddons(), type, queryId) : Promise.resolve([]),
-    tmdb
-      ? runPluginScrapers(
-          getPluginRepos(),
-          tmdb,
-          type,
-          type === "series" ? urlSeason : null,
-          type === "series" ? urlEpisode : null
-        )
-      : Promise.resolve([]),
-  ]);
 
   const settings = getSettings();
-  streams = [...pluginStreams, ...addonStreams]
-    .map((s) => ({ ...s, _meta: detectStreamMeta(s), _score: scoreStream(s, settings) }))
-    .sort((a, b) => b._score - a._score);
+  let playbackStarted = false;
+  let fastStartTimer = null;
 
-  if (!streams.length) {
-    showState("No streams found. Install addons or JS plugins in Addons & Plugins.");
-    renderPanel();
-    return;
+  const tryStartBest = () => {
+    if (playbackStarted || !streams.length) return;
+    playbackStarted = true;
+    clearTimeout(fastStartTimer);
+    playStream(0);
+  };
+
+  const onBatch = (batch) => {
+    const scored = batch.map((s) => ({ ...s, _meta: detectStreamMeta(s), _score: scoreStream(s, settings) }));
+    const activeObj = activeStream >= 0 ? streams[activeStream] : null;
+    streams = [...streams, ...scored].sort((a, b) => b._score - a._score);
+    if (activeObj) activeStream = streams.indexOf(activeObj);
+
+    if ($("panel").classList.contains("open")) renderPanel();
+
+    if (!playbackStarted && streams.length) {
+      const top = streams[0];
+      const matchesPreferredAddon =
+        settings.preferredAddon &&
+        settings.preferredAddon !== "auto" &&
+        (top.sourceName || "").toLowerCase().includes(settings.preferredAddon.toLowerCase());
+
+      if (matchesPreferredAddon) {
+        tryStartBest();
+      } else if (!fastStartTimer) {
+        fastStartTimer = setTimeout(tryStartBest, 450);
+      }
+    }
+  };
+
+  // Run JS plugins immediately in parallel with IMDb ID resolution + Stremio addons
+  const pluginTask = tmdb
+    ? runPluginScrapers(
+        getPluginRepos(),
+        tmdb,
+        type,
+        type === "series" ? urlSeason : null,
+        type === "series" ? urlEpisode : null,
+        onBatch
+      )
+    : Promise.resolve([]);
+
+  const addonTask = (async () => {
+    try {
+      await resolveMediaId();
+    } catch {}
+    if (!currentStreamId) currentStreamId = id;
+    const queryId =
+      type === "series" && !String(currentStreamId).includes(":")
+        ? `${currentStreamId}:${urlSeason}:${urlEpisode}`
+        : currentStreamId;
+    return queryId ? fetchAddonStreams(getAddons(), type, queryId, onBatch) : [];
+  })();
+
+  await Promise.all([pluginTask, addonTask]);
+
+  if (!playbackStarted) {
+    if (streams.length) {
+      tryStartBest();
+    } else {
+      showState("No streams found. Install addons or JS plugins in Addons & Plugins.");
+      renderPanel();
+    }
   }
-
-  await playStream(0);
 }
 
 function updateActiveHeaderCard() {
@@ -501,7 +537,7 @@ function playUrlWithEngine(playableUrl, s, isTranscoded = false) {
 
   if (isHls && window.Hls && Hls.isSupported()) {
     const hlsUrl = backend.ok ? buildProxyUrl(s.url, s.headers) : playableUrl;
-    hls = new Hls({ enableWorker: true, enableAudio: true });
+    hls = new Hls({ enableWorker: true, enableAudio: true, startFragPrefetch: true, maxBufferLength: 15 });
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       updateLoadProgress(96, "Preparing playback");
       video.play().catch(() => showState("Press play to begin playback."));

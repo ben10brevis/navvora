@@ -39,31 +39,39 @@ export function addonEndpoint(baseUrl, kind, type, id, extra = {}) {
   return url.href;
 }
 
-export async function fetchJson(url, customHeaders = null) {
+export async function fetchJson(url, customHeaders = null, timeoutMs = 8000) {
   const settings = getSettings();
   const useProxy = backendStatus.ok && settings.proxyMode !== "off";
-  if (useProxy && settings.proxyMode === "always") {
-    const proxyUrl = buildProxyUrl(url, customHeaders);
-    const res = await fetch(proxyUrl, { cache: "no-store" });
-    if (!res.ok) throw new Error(`Request failed (${res.status})`);
-    return res.json();
-  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const res = await fetch(url, {
-      headers: { Accept: "application/json", ...(customHeaders || {}) },
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } catch (err) {
-    if (useProxy) {
+    if (useProxy && settings.proxyMode === "always") {
       const proxyUrl = buildProxyUrl(url, customHeaders);
-      const res = await fetch(proxyUrl, { cache: "no-store" });
-      if (!res.ok) throw new Error(`Proxy request failed (${res.status})`);
-      return res.json();
+      const res = await fetch(proxyUrl, { cache: "no-store", signal: controller.signal });
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      return await res.json();
     }
-    throw err;
+
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: "application/json", ...(customHeaders || {}) },
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      if (useProxy && !controller.signal.aborted) {
+        const proxyUrl = buildProxyUrl(url, customHeaders);
+        const res = await fetch(proxyUrl, { cache: "no-store", signal: controller.signal });
+        if (!res.ok) throw new Error(`Proxy request failed (${res.status})`);
+        return await res.json();
+      }
+      throw err;
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -142,16 +150,18 @@ export function normalizeStreamItem(stream, sourceName, sourceType = "addon") {
   };
 }
 
-export async function fetchAddonStreams(addons, type, id) {
+export async function fetchAddonStreams(addons, type, id, onBatch = null) {
   const enabled = addons.filter((a) => a.enabled !== false && addonHasResource(a, "stream"));
   const results = await Promise.all(
     enabled.map(async (addon) => {
       try {
         const endpoint = addonEndpoint(addon.url, "stream", type, id);
-        const data = await fetchJson(endpoint);
-        return (data.streams || []).map((s) =>
+        const data = await fetchJson(endpoint, null, 7000);
+        const items = (data.streams || []).map((s) =>
           normalizeStreamItem(s, addon.manifest?.name || "Addon", "addon")
         );
+        if (items.length && onBatch) onBatch(items);
+        return items;
       } catch {
         return [];
       }
@@ -224,7 +234,7 @@ export async function installPluginRepository(rawUrl) {
   };
 }
 
-export async function runPluginScrapers(repos, tmdbId, mediaType, season = null, episode = null) {
+export async function runPluginScrapers(repos, tmdbId, mediaType, season = null, episode = null, onBatch = null) {
   if (!backendStatus.ok || !tmdbId) return [];
   const normalizedType = mediaType === "series" ? "tv" : mediaType;
   const tasks = [];
@@ -237,10 +247,14 @@ export async function runPluginScrapers(repos, tmdbId, mediaType, season = null,
       );
       if (!types.includes(normalizedType)) continue;
 
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+
       tasks.push(
         fetch("/api/plugins/run", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             url: scraper.sourceUrl,
             tmdbId: String(tmdbId),
@@ -250,12 +264,16 @@ export async function runPluginScrapers(repos, tmdbId, mediaType, season = null,
           }),
         })
           .then((r) => r.json())
-          .then((data) =>
-            data.ok && Array.isArray(data.streams)
-              ? data.streams.map((s) => normalizeStreamItem(s, scraper.name, "plugin"))
-              : []
-          )
+          .then((data) => {
+            const items =
+              data.ok && Array.isArray(data.streams)
+                ? data.streams.map((s) => normalizeStreamItem(s, scraper.name, "plugin"))
+                : [];
+            if (items.length && onBatch) onBatch(items);
+            return items;
+          })
           .catch(() => [])
+          .finally(() => clearTimeout(timer))
       );
     }
   }

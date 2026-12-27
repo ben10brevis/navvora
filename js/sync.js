@@ -19,6 +19,8 @@ export const SUPABASE_ANON_KEY = "sb_publishable_00FFwc4-gI7k7jDkHud01g_CgzyeWEw
 
 const KEY_CLOUD_SYNC_V1 = "navplay_cloud_sync_v1";
 const KEY_WEB_SYNC_V1 = "navplay_web_sync_v1";
+const KEY_ADDONS_P1 = "navplay_addons_p1";
+const KEY_PLUGINS_P1 = "navplay_plugins_p1";
 const KEY_SYNC_PREFS = "navplay_web_sync_prefs_v1";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -92,9 +94,11 @@ export async function signOutGoogle() {
   notify("Signed out");
 }
 
-function readLocalRaw(key, fallback) {
+function safeParseJson(val, fallback = null) {
+  if (!val) return fallback;
+  if (typeof val !== "string") return val;
   try {
-    return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
+    return JSON.parse(val);
   } catch {
     return fallback;
   }
@@ -130,14 +134,28 @@ export async function pushToCloud() {
       : {}),
   };
 
-  // 2. Full NavPlay Web bundle (includes JS plugins, Debrid, Web Watchlist, Progress, Settings)
+  // 2. NavPlay Mobile/TV per-profile metadata keys
+  const addonRows = addons.map((a, idx) => ({
+    url: a.url,
+    name: a.manifest?.name || "",
+    enabled: a.enabled !== false,
+    sort_order: idx,
+  }));
+  const pluginRows = pluginRepos.map((r, idx) => ({
+    url: r.url,
+    name: r.name || "",
+    enabled: true,
+    sort_order: idx,
+  }));
+
+  // 3. Full NavPlay Web bundle (includes JS plugins, Debrid, Web Watchlist, Progress, Settings)
   const existingWeb = currentUser.user_metadata?.[KEY_WEB_SYNC_V1] || {};
   const webBundle = {
     ...existingWeb,
     updatedAt: Date.now(),
     ...(prefs.addonsAndPlugins
       ? {
-          addons: addons.map((a) => ({ url: a.url, enabled: a.enabled !== false })),
+          addons: addons.map((a) => ({ url: a.url, name: a.manifest?.name || "", enabled: a.enabled !== false })),
           pluginRepos: pluginRepos.map((r) => ({
             url: r.url,
             name: r.name,
@@ -153,12 +171,22 @@ export async function pushToCloud() {
     ...(prefs.debrid ? { debrid } : {}),
   };
 
-  const { data, error } = await supabase.auth.updateUser({
-    data: {
-      [KEY_CLOUD_SYNC_V1]: mobileBundle,
-      [KEY_WEB_SYNC_V1]: webBundle,
-    },
-  });
+  const metadataUpdate = {
+    [KEY_CLOUD_SYNC_V1]: mobileBundle,
+    [KEY_WEB_SYNC_V1]: webBundle,
+  };
+  if (prefs.addonsAndPlugins) {
+    metadataUpdate[KEY_ADDONS_P1] = JSON.stringify(addonRows);
+    metadataUpdate[KEY_PLUGINS_P1] = JSON.stringify(pluginRows);
+  }
+
+  const { data, error } = await supabase.auth.updateUser({ data: metadataUpdate });
+
+  // Also push to PostgREST RPCs if available (best-effort)
+  if (prefs.addonsAndPlugins) {
+    supabase.rpc("sync_push_addons", { p_profile_id: 1, p_addons: addonRows }).catch(() => {});
+    supabase.rpc("sync_push_plugins", { p_profile_id: 1, p_plugins: pluginRows }).catch(() => {});
+  }
 
   if (error) {
     notify(`Sync error: ${error.message}`);
@@ -183,42 +211,116 @@ export async function pullFromCloud({ merge = true } = {}) {
     const mobileBundle = meta[KEY_CLOUD_SYNC_V1] || null;
     const prefs = getSyncPrefs();
 
-    // Restore Addons (from webBundle or mobileBundle)
     if (prefs.addonsAndPlugins) {
-      const remoteAddonEntries = webBundle?.addons?.length
-        ? webBundle.addons
-        : (mobileBundle?.addonUrls || []).map((url) => ({
-            url,
-            enabled: mobileBundle?.addonEnabledStates?.[url] !== false,
-          }));
+      // --- 1. Gather Addons from RPC + navplay_addons_p1 + webBundle + mobileBundle ---
+      const collectedAddons = new Map();
+      const addCandidateAddon = (urlRaw, name = "", enabled = true) => {
+        try {
+          const url = normalizeManifestUrl(urlRaw);
+          if (!collectedAddons.has(url)) {
+            collectedAddons.set(url, { url, name, enabled: enabled !== false });
+          }
+        } catch {}
+      };
 
-      if (remoteAddonEntries.length) {
+      try {
+        const { data: rpcAddons } = await supabase.rpc("sync_pull_addons", { p_profile_id: 1 });
+        if (Array.isArray(rpcAddons)) {
+          rpcAddons.forEach((r) => addCandidateAddon(r.url, r.name, r.enabled));
+        }
+      } catch {}
+
+      const metaAddonsP1 = safeParseJson(meta[KEY_ADDONS_P1], []);
+      if (Array.isArray(metaAddonsP1)) {
+        metaAddonsP1.forEach((r) => addCandidateAddon(r.url, r.name, r.enabled));
+      }
+
+      if (Array.isArray(webBundle?.addons)) {
+        webBundle.addons.forEach((r) => addCandidateAddon(r.url, r.name, r.enabled));
+      }
+
+      if (Array.isArray(mobileBundle?.addonUrls)) {
+        mobileBundle.addonUrls.forEach((u) =>
+          addCandidateAddon(u, "", mobileBundle?.addonEnabledStates?.[u] !== false)
+        );
+      }
+
+      if (collectedAddons.size > 0) {
         const localAddons = merge ? getAddons() : [];
         const byUrl = new Map(localAddons.map((a) => [a.url, a]));
 
-        for (const entry of remoteAddonEntries) {
-          try {
-            const url = normalizeManifestUrl(entry.url);
-            if (!byUrl.has(url)) {
-              const manifest = await fetchJson(url);
-              byUrl.set(url, { url, manifest, enabled: entry.enabled !== false, installedAt: Date.now() });
-            } else {
-              const existing = byUrl.get(url);
-              existing.enabled = entry.enabled !== false;
+        await Promise.all(
+          [...collectedAddons.values()].map(async (entry) => {
+            if (byUrl.has(entry.url)) {
+              byUrl.get(entry.url).enabled = entry.enabled;
+              return;
             }
-          } catch {}
-        }
+            let manifest = null;
+            try {
+              manifest = await fetchJson(entry.url);
+            } catch {
+              const host = (() => {
+                try {
+                  return new URL(entry.url).hostname;
+                } catch {
+                  return "Addon";
+                }
+              })();
+              manifest = {
+                id: entry.url,
+                name: entry.name || host,
+                version: "?",
+                description: "Synced addon (manifest fetch pending)",
+                resources: ["stream", "catalog", "meta"],
+                types: ["movie", "series"],
+              };
+            }
+            byUrl.set(entry.url, {
+              url: entry.url,
+              manifest,
+              enabled: entry.enabled,
+              installedAt: Date.now(),
+            });
+          })
+        );
         saveAddons([...byUrl.values()]);
       }
 
-      // Restore JS Plugin Repositories
-      if (Array.isArray(webBundle?.pluginRepos) && webBundle.pluginRepos.length) {
+      // --- 2. Gather JS Plugin Repositories from RPC + navplay_plugins_p1 + webBundle ---
+      const collectedRepos = new Map();
+      const addCandidateRepo = (urlRaw, name = "", disabledScrapers = []) => {
+        try {
+          const url = new URL(String(urlRaw || "").trim()).href;
+          if (!collectedRepos.has(url)) {
+            collectedRepos.set(url, { url, name, disabledScrapers });
+          }
+        } catch {}
+      };
+
+      try {
+        const { data: rpcPlugins } = await supabase.rpc("sync_pull_plugins", { p_profile_id: 1 });
+        if (Array.isArray(rpcPlugins)) {
+          rpcPlugins.forEach((r) => addCandidateRepo(r.url, r.name));
+        }
+      } catch {}
+
+      const metaPluginsP1 = safeParseJson(meta[KEY_PLUGINS_P1], []);
+      if (Array.isArray(metaPluginsP1)) {
+        metaPluginsP1.forEach((r) => addCandidateRepo(r.url, r.name));
+      }
+
+      if (Array.isArray(webBundle?.pluginRepos)) {
+        webBundle.pluginRepos.forEach((r) => addCandidateRepo(r.url, r.name, r.disabledScrapers || []));
+      }
+
+      if (collectedRepos.size > 0) {
         const localRepos = merge ? getPluginRepos() : [];
         const byRepoUrl = new Map(localRepos.map((r) => [r.url, r]));
 
-        for (const remoteRepo of webBundle.pluginRepos) {
-          try {
-            if (!byRepoUrl.has(remoteRepo.url)) {
+        await Promise.all(
+          [...collectedRepos.values()].map(async (remoteRepo) => {
+            if (byRepoUrl.has(remoteRepo.url)) return;
+            try {
               const installed = await installPluginRepository(remoteRepo.url);
               const disabledSet = new Set(remoteRepo.disabledScrapers || []);
               installed.scrapers = (installed.scrapers || []).map((s) => ({
@@ -226,9 +328,17 @@ export async function pullFromCloud({ merge = true } = {}) {
                 enabled: !disabledSet.has(s.id),
               }));
               byRepoUrl.set(remoteRepo.url, installed);
+            } catch {
+              byRepoUrl.set(remoteRepo.url, {
+                url: remoteRepo.url,
+                name: remoteRepo.name || "Synced Plugin Repo",
+                version: "?",
+                description: "Synced repository (manifest fetch pending)",
+                scrapers: [],
+              });
             }
-          } catch {}
-        }
+          })
+        );
         savePluginRepos([...byRepoUrl.values()]);
       }
     }
@@ -319,7 +429,7 @@ export async function initAuthAndSync() {
     notify("Not signed in");
   }
 
-  supabase.auth.onAuthStateChange(async (event, session) => {
+  supabase.auth.onAuthStateChange(async (_event, session) => {
     const prevId = currentUser?.id || null;
     currentUser = session?.user || null;
     if (currentUser && currentUser.id !== prevId) {

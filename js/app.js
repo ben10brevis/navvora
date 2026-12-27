@@ -177,7 +177,7 @@ async function loadHome() {
 }
 
 $("heroPlayBtn").addEventListener("click", () => {
-  if (currentHeroItem) openDetailsModal(currentHeroItem, true);
+  if (currentHeroItem) launchPlayerForItem(currentHeroItem, 1, 1);
 });
 $("heroDetailsBtn").addEventListener("click", () => {
   if (currentHeroItem) openDetailsModal(currentHeroItem, false);
@@ -316,15 +316,32 @@ document.body.addEventListener("click", (e) => {
   } catch {}
 });
 
-// Details Modal & Stream Resolution
+// Details Modal & Direct Auto-Play
 let activeModalItem = null;
-let activeModalStreams = [];
 let activeSeason = 1;
 let activeEpisode = 1;
 
-async function openDetailsModal(item, autoFindStreams = false) {
+function launchPlayerForItem(item, season = 1, episode = 1) {
+  setPendingPlayback({
+    item,
+    season,
+    episode,
+    streams: [],
+    activeIndex: 0,
+  });
+  const params = new URLSearchParams({
+    type: item.type || "movie",
+    id: item.imdbId || String(item.id || ""),
+    tmdb: String(item.tmdbId || ""),
+    title: item.title || "Untitled",
+    season: String(season),
+    episode: String(episode),
+  });
+  location.href = `player.html?${params.toString()}`;
+}
+
+async function openDetailsModal(item) {
   activeModalItem = { ...item };
-  activeModalStreams = [];
   activeSeason = 1;
   activeEpisode = 1;
 
@@ -336,15 +353,12 @@ async function openDetailsModal(item, autoFindStreams = false) {
     .filter(Boolean)
     .map((x) => `<span>${esc(x)}</span>`)
     .join(" · ");
-  $("modalStreamsList").innerHTML = "";
-  $("streamStatus").textContent = "Click Find Streams to load";
   $("episodePickerWrap").hidden = item.type !== "series";
   updateModalWatchlistBtn();
 
   $("detailsModal").classList.add("open");
   $("detailsModal").setAttribute("aria-hidden", "false");
 
-  // Enrich TMDB details + IMDb ID + Seasons
   if (item.tmdbId) {
     try {
       const tmdbPath = item.type === "series" ? `/tv/${item.tmdbId}` : `/movie/${item.tmdbId}`;
@@ -353,6 +367,8 @@ async function openDetailsModal(item, autoFindStreams = false) {
         tmdbFetch(`${tmdbPath}/external_ids`),
       ]);
       activeModalItem.imdbId = ext.imdb_id || activeModalItem.imdbId || "";
+      activeModalItem.overview = details.overview || activeModalItem.overview || "";
+      activeModalItem.runtime = details.runtime || (details.episode_run_time?.[0]) || "";
       if (details.overview) $("modalOverview").textContent = details.overview;
       if (item.type === "series" && Array.isArray(details.seasons)) {
         const seasons = details.seasons.filter((s) => s.season_number > 0);
@@ -362,10 +378,6 @@ async function openDetailsModal(item, autoFindStreams = false) {
         if (seasons.length) await loadSeasonEpisodes(item.tmdbId, seasons[0].season_number);
       }
     } catch {}
-  }
-
-  if (autoFindStreams) {
-    findStreamsForModal();
   }
 }
 
@@ -421,116 +433,9 @@ $("modalWatchlistBtn").addEventListener("click", () => {
   toast(added ? "Added to Watchlist" : "Removed from Watchlist");
 });
 
-async function findStreamsForModal() {
+$("modalPlayBtn").addEventListener("click", () => {
   if (!activeModalItem) return;
-  const btn = $("modalFindStreamsBtn");
-  btn.disabled = true;
-  $("streamStatus").textContent = "Querying Stremio addons & JS plugins…";
-  $("modalStreamsList").innerHTML = '<div class="empty-box">Searching all enabled sources…</div>';
-
-  const type = activeModalItem.type === "series" ? "series" : "movie";
-  const stremioId =
-    type === "series"
-      ? `${activeModalItem.imdbId || activeModalItem.id}:${activeSeason}:${activeEpisode}`
-      : activeModalItem.imdbId || String(activeModalItem.id);
-
-  const [addonStreams, pluginStreams] = await Promise.all([
-    stremioId ? fetchAddonStreams(getAddons(), type, stremioId) : Promise.resolve([]),
-    activeModalItem.tmdbId
-      ? runPluginScrapers(
-          getPluginRepos(),
-          activeModalItem.tmdbId,
-          type,
-          type === "series" ? activeSeason : null,
-          type === "series" ? activeEpisode : null
-        )
-      : Promise.resolve([]),
-  ]);
-
-  activeModalStreams = [...pluginStreams, ...addonStreams];
-  btn.disabled = false;
-  $("streamStatus").textContent = `${activeModalStreams.length} stream(s) found`;
-
-  if (!activeModalStreams.length) {
-    $("modalStreamsList").innerHTML =
-      '<div class="empty-box">No streams found. Install a Stremio stream addon or Nuvio JS plugin in the Addons & Plugins tab.</div>';
-    return;
-  }
-
-  $("modalStreamsList").innerHTML = activeModalStreams
-    .map((s, idx) => {
-      const chips = [
-        s.sourceName,
-        s.quality,
-        s.codec,
-        s.size,
-        s.infoHash && !s.url ? "Debrid / Torrent" : "",
-      ]
-        .filter(Boolean)
-        .map((c) => `<span class="stream-chip">${esc(c)}</span>`)
-        .join("");
-
-      return `
-        <button class="stream-card" data-play-stream="${idx}">
-          <div style="min-width:0;flex:1">
-            <strong style="display:block;font-size:13.5px">${esc(s.name)}</strong>
-            <div class="stream-chips">${chips}</div>
-            <small style="display:block;margin-top:4px;color:var(--text-muted)">${esc(s.description)}</small>
-          </div>
-          <span style="font-size:18px">▶</span>
-        </button>
-      `;
-    })
-    .join("");
-}
-
-$("modalFindStreamsBtn").addEventListener("click", findStreamsForModal);
-
-$("modalStreamsList").addEventListener("click", async (e) => {
-  const card = e.target.closest("[data-play-stream]");
-  if (!card) return;
-  const idx = Number(card.dataset.playStream);
-  let stream = activeModalStreams[idx];
-  if (!stream) return;
-
-  // If torrent/infoHash without direct URL, resolve via Debrid
-  if (!stream.url && stream.infoHash) {
-    try {
-      toast("Resolving stream via Debrid…");
-      const resolved = await resolveDebridStream(getDebridConfig(), stream);
-      stream = { ...stream, url: resolved.url };
-      activeModalStreams[idx] = stream;
-    } catch (err) {
-      toast(err.message);
-      return;
-    }
-  }
-
-  if (!stream.url && stream.externalUrl) {
-    window.open(stream.externalUrl, "_blank", "noopener");
-    return;
-  }
-
-  if (!stream.url) {
-    toast("This stream has no playable URL.");
-    return;
-  }
-
-  setPendingPlayback({
-    item: activeModalItem,
-    season: activeSeason,
-    episode: activeEpisode,
-    streams: activeModalStreams,
-    activeIndex: idx,
-  });
-
-  const params = new URLSearchParams({
-    type: activeModalItem.type || "movie",
-    id: activeModalItem.imdbId || String(activeModalItem.id || ""),
-    tmdb: String(activeModalItem.tmdbId || ""),
-    title: activeModalItem.title || "Untitled",
-  });
-  location.href = `player.html?${params.toString()}`;
+  launchPlayerForItem(activeModalItem, activeSeason, activeEpisode);
 });
 
 // Addons & Plugins Management
@@ -708,7 +613,20 @@ function renderSettingsForm() {
   $("blurVal").textContent = String(s.glassBlur || 22);
   $("proxyModeSelect").value = s.proxyMode || "auto";
   $("ffmpegModeSelect").value = s.ffmpegMode || "auto";
+  $("preferredLangSelect").value = s.preferredLang || "auto";
+  $("preferredQualitySelect").value = s.preferredQuality || "1080p";
   $("tmdbKeyInput").value = s.tmdbKey || "";
+
+  // Populate preferred addon/plugin selector dynamically
+  const names = [
+    ...getAddons().map((a) => a.manifest?.name).filter(Boolean),
+    ...getPluginRepos().flatMap((r) => (r.scrapers || []).map((sc) => sc.name).filter(Boolean)),
+  ];
+  const uniqueNames = [...new Set(names)];
+  $("preferredAddonSelect").innerHTML =
+    '<option value="auto">Auto (All Enabled Addons & Plugins)</option>' +
+    uniqueNames.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  $("preferredAddonSelect").value = s.preferredAddon || "auto";
 }
 
 $("ottThemeChips").addEventListener("click", (e) => {
@@ -735,6 +653,9 @@ $("saveSettingsBtn").addEventListener("click", () => {
   saveSettings({
     proxyMode: $("proxyModeSelect").value,
     ffmpegMode: $("ffmpegModeSelect").value,
+    preferredLang: $("preferredLangSelect").value,
+    preferredQuality: $("preferredQualitySelect").value,
+    preferredAddon: $("preferredAddonSelect").value,
     tmdbKey: $("tmdbKeyInput").value.trim() || getSettings().tmdbKey,
   });
   scheduleCloudPush();

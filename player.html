@@ -1,47 +1,122 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#050507"><title>Watch · Navvora</title>
-<link rel="stylesheet" href="player.css">
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#050507" />
+  <title>Watch · NavPlay</title>
+  <link rel="stylesheet" href="player.css" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js"></script>
 </head>
 <body class="cinema-player">
-<main id="cinemaPlayer" class="cinema-player-shell">
- <video id="video" playsinline preload="metadata"></video>
- <div class="video-shade top-shade"></div><div class="video-shade bottom-shade"></div>
- <div id="playerOverlay" class="playback-state"><span class="state-spinner"></span><span id="stateText">Choose a source to start playback</span><div id="loadingProgress" class="loading-progress" hidden><div class="loading-progress-track"><i id="loadingProgressFill"></i></div><span id="loadingPercent"></span></div></div>
- <div class="tap-zones"><button class="tap-zone left" id="tapBack" aria-label="Seek backward"></button><button class="tap-zone center" id="tapToggle" aria-label="Toggle playback"></button><button class="tap-zone right" id="tapForward" aria-label="Seek forward"></button></div>
- <header class="cinema-top controls-visible">
-  <a class="back-button" href="index.html" aria-label="Back">‹</a>
-  <div class="movie-heading"><strong id="title">Loading title…</strong><span id="subtitle">NAVVORA PLAYER</span></div>
-  <div class="top-actions"><button id="lockControl" title="Lock controls">♧</button><button id="fullscreen" title="Fullscreen">⛶</button><button id="moreControl" title="More options">⋮</button></div>
- </header>
- <section class="center-controls controls-visible" id="centerControls">
-  <button class="round-control" id="seekBack" aria-label="Rewind 10 seconds">↶<small>10</small></button>
-  <button class="play-control" id="playToggle" aria-label="Play">▶</button>
-  <button class="round-control" id="seekForward" aria-label="Forward 10 seconds">↷<small>10</small></button>
- </section>
- <footer class="cinema-bottom controls-visible" id="bottomControls">
-  <div class="timeline-row"><span id="currentTime">00:00</span><input id="seekBar" type="range" min="0" max="1000" value="0"><span id="duration">00:00</span></div>
-  <div class="bottom-actions">
-   <button id="episodesBtn"><span>▤</span><small>Episodes</small></button>
-   <div class="bottom-right">
-    <button id="sourcesBtn"><span>⇄</span><small>Sources</small></button>
-    <button id="audioBtn"><span>♫</span><small>Audio</small></button>
-    <button id="subtitlesBtn"><span>CC</span><small>Subtitles</small></button>
-    <button id="speedBtn"><span>1×</span><small>Speed</small></button>
-    <button id="settingsBtn"><span>⚙</span><small>Settings</small></button>
-   </div>
-  </div>
- </footer>
- <div id="lockBadge" class="lock-badge" hidden><button id="unlockControl">🔒 Unlock</button></div>
- <aside id="panel" class="player-panel" aria-hidden="true">
-  <div class="panel-head"><div><span class="eyebrow">NAVVORA PLAYER</span><h2 id="panelTitle">Sources</h2></div><button id="closePanel" class="panel-close">✕</button></div>
-  <div id="panelContent" class="panel-content"></div>
- </aside>
- <div id="toast" class="player-toast" aria-live="polite"></div>
-</main>
-<script type="module" src="player.js"></script>
-</body></html>
+  <main id="cinemaPlayer" class="cinema-player-shell">
+    <video id="video" playsinline preload="metadata"></video>
+    <div class="video-shade top-shade"></div>
+    <div class="video-shade bottom-shade"></div>
+
+    <div id="playerOverlay" class="playback-state">
+      <span class="state-spinner"></span>
+      <span id="stateText">Finding best stream…</span>
+      <div id="loadingProgress" class="loading-progress" hidden>
+        <div class="loading-progress-track"><i id="loadingProgressFill"></i></div>
+        <span id="loadingPercent"></span>
+      </div>
+    </div>
+
+    <div class="tap-zones">
+      <button class="tap-zone left" id="tapBack" aria-label="Seek backward"></button>
+      <button class="tap-zone center" id="tapToggle" aria-label="Toggle playback"></button>
+      <button class="tap-zone right" id="tapForward" aria-label="Seek forward"></button>
+    </div>
+
+    <!-- Top Bar -->
+    <header class="cinema-top controls-visible">
+      <a class="back-button" href="index.html" aria-label="Back">‹</a>
+      <div class="movie-heading">
+        <strong id="title">Loading title…</strong>
+        <span id="subtitle">NAVVORA PLAYER</span>
+      </div>
+      <div class="top-actions">
+        <button id="episodesTopBtn" title="Episodes" hidden>▤</button>
+        <button id="pipTopBtn" title="Picture in Picture">⧉</button>
+        <button id="fullscreenTopBtn" title="Fullscreen">⛶</button>
+      </div>
+    </header>
+
+    <!-- Left Edge Lock Button -->
+    <button class="left-lock-btn controls-visible" id="lockControl" title="Lock controls">🔓</button>
+
+    <!-- Center Controls -->
+    <section class="center-controls controls-visible" id="centerControls">
+      <button class="round-control" id="seekBack" aria-label="Rewind 10 seconds">↺<small>10</small></button>
+      <button class="play-control" id="playToggle" aria-label="Play">▶</button>
+      <button class="round-control" id="seekForward" aria-label="Forward 10 seconds">↻<small>10</small></button>
+    </section>
+
+    <!-- Bottom-Left "YOU'RE WATCHING" Metadata Overlay -->
+    <section class="watching-meta controls-visible" id="watchingMeta">
+      <div class="watching-kicker">YOU'RE WATCHING</div>
+      <h2 class="watching-title" id="watchingTitle">LOADING…</h2>
+      <div class="watching-sub" id="watchingSub"></div>
+      <p class="watching-desc" id="watchingDesc"></p>
+    </section>
+
+    <!-- Bottom Timeline & Action Bar -->
+    <footer class="cinema-bottom controls-visible" id="bottomControls">
+      <div class="timeline-row">
+        <span id="currentTime">0:00</span>
+        <input id="seekBar" type="range" min="0" max="1000" value="0" />
+        <span id="duration">0:00</span>
+      </div>
+      <div class="bottom-actions">
+        <div class="bottom-left">
+          <button id="playBottomBtn" class="icon-only" title="Play / Pause">▶</button>
+          <button id="muteBtn" class="icon-only" title="Mute / Unmute">🔊</button>
+        </div>
+        <div class="bottom-right">
+          <button id="qualityBtn" class="badge-btn" title="Quality"><span id="qualityBadgeText">HD</span></button>
+          <button id="sourcesBtn" title="Source"><span>⛁</span></button>
+          <button id="audioBtn" title="Audio"><span>ılı</span></button>
+          <button id="subtitlesBtn" title="Subtitles"><span>CC</span></button>
+          <button id="settingsBtn" title="Playback"><span>⚙</span></button>
+          <button id="fullscreen" title="Fullscreen"><span>⛶</span></button>
+        </div>
+      </div>
+    </footer>
+
+    <div id="lockBadge" class="lock-badge" hidden>
+      <button id="unlockControl">🔒 Unlock</button>
+    </div>
+
+    <!-- Floating Glass Right Panel (Screenshot Design) -->
+    <aside id="panel" class="player-panel" aria-hidden="true">
+      <div class="panel-header-card">
+        <div class="panel-avatar" id="panelAvatar">NP</div>
+        <div class="panel-header-info">
+          <div class="panel-header-title-row">
+            <strong id="panelActiveTitle">Select a Source</strong>
+            <span class="pill-tag" id="panelActiveQuality" hidden>1080p</span>
+          </div>
+          <small id="panelActiveSub">Auto-selecting preferred stream…</small>
+        </div>
+        <button id="closePanel" class="panel-close" aria-label="Close">✕</button>
+      </div>
+
+      <nav class="panel-tabs" id="panelTabs">
+        <button class="panel-tab active" data-tab="sources"><span>⛁</span><small>Source</small></button>
+        <button class="panel-tab" data-tab="quality"><span>HD</span><small>Quality</small></button>
+        <button class="panel-tab" data-tab="audio"><span>ılı</span><small>Audio</small></button>
+        <button class="panel-tab" data-tab="subtitles"><span>CC</span><small>Subtitles</small></button>
+        <button class="panel-tab" data-tab="settings"><span>⚙</span><small>Playback</small></button>
+      </nav>
+
+      <div id="panelContent" class="panel-content"></div>
+    </aside>
+
+    <div id="toast" class="player-toast" aria-live="polite"></div>
+  </main>
+
+  <script type="module" src="player.js"></script>
+</body>
+</html>

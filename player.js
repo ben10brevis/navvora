@@ -27,6 +27,9 @@ const params = new URLSearchParams(location.search);
 const type = params.get("type") || "movie";
 const tmdb = params.get("tmdb") || "";
 const title = params.get("title") || "Untitled";
+const urlSeason = Number(params.get("season") || 1);
+const urlEpisode = Number(params.get("episode") || 1);
+
 let id = params.get("id") || "";
 let currentStreamId = id;
 let streams = [];
@@ -34,10 +37,10 @@ let activeStream = -1;
 let hls = null;
 let dash = null;
 let hideTimer = null;
-let panelMode = "";
+let panelMode = "sources";
+let formatFilter = "ALL";
 let locked = false;
 let toastTimer = null;
-let progressSaveTimer = null;
 
 const nativeVideo = $("video");
 let video = nativeVideo;
@@ -55,7 +58,8 @@ const esc = (v) =>
   }[c]));
 
 $("title").textContent = title;
-document.title = `${title} · NavPlay Player`;
+$("watchingTitle").textContent = title.toUpperCase();
+document.title = `${title} · NavPlay`;
 
 function toast(msg) {
   const el = $("toast");
@@ -76,7 +80,6 @@ function updateLoadProgress(percent, label = "Loading stream") {
   if (!Number.isFinite(percent)) return;
   const p = Math.max(0, Math.min(100, Math.round(percent)));
   $("loadingProgress").hidden = false;
-  $("loadingProgress").classList.add("has-value");
   $("loadingProgressFill").style.width = `${p}%`;
   $("loadingPercent").textContent = `${p}%`;
   $("stateText").textContent = `${label} · ${p}%`;
@@ -89,14 +92,58 @@ function hideState() {
 }
 
 function fmt(t) {
-  if (!Number.isFinite(t)) return "00:00";
+  if (!Number.isFinite(t)) return "0:00";
   t = Math.max(0, Math.floor(t));
   const h = Math.floor(t / 3600);
   const m = Math.floor((t % 3600) / 60);
   const s = t % 60;
   return h
     ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
-    : `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    : `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function detectStreamMeta(s) {
+  const raw = [s.name, s.title, s.description, s.filename, s.language].filter(Boolean).join(" ");
+  const langs = [
+    ["Telugu", /\b(telugu|tel|te)\b/i],
+    ["Tamil", /\b(tamil|tam|ta)\b/i],
+    ["Hindi", /\b(hindi|hin|hi)\b/i],
+    ["English", /\b(english|eng|en)\b/i],
+    ["Malayalam", /\b(malayalam|mal|ml)\b/i],
+    ["Kannada", /\b(kannada|kan|kn)\b/i],
+    ["Japanese", /\b(japanese|jpn|jap)\b/i],
+    ["Korean", /\b(korean|kor)\b/i],
+  ];
+  const language = (langs.find((x) => x[1].test(raw)) || [])[0] || "Original";
+  const quality = (raw.match(/\b(2160p|4k|uhd|1080p|720p|480p|360p)\b/i) || [])[0]?.toUpperCase() || s.quality || "HD";
+  const urlPath = (s.url || "").split("?")[0].toLowerCase();
+  let format = "MP4";
+  if (urlPath.endsWith(".m3u8") || s.type === "m3u8") format = "HLS";
+  else if (urlPath.endsWith(".mpd") || s.type === "mpd") format = "DASH";
+  else if (s.infoHash && !s.url) format = "DEBRID";
+  return { language, quality, format };
+}
+
+function scoreStream(s, settings) {
+  const meta = detectStreamMeta(s);
+  let score = 0;
+  if (settings.preferredAddon && settings.preferredAddon !== "auto") {
+    if ((s.sourceName || "").toLowerCase().includes(settings.preferredAddon.toLowerCase())) score += 120;
+  }
+  if (settings.preferredLang && settings.preferredLang !== "auto") {
+    if (meta.language.toLowerCase() === settings.preferredLang.toLowerCase()) score += 80;
+  }
+  const prefQ = (settings.preferredQuality || "1080p").toLowerCase();
+  if (prefQ === "auto") {
+    if (/2160p|4k/i.test(meta.quality)) score += 45;
+    else if (/1080p/i.test(meta.quality)) score += 40;
+    else if (/720p/i.test(meta.quality)) score += 25;
+  } else if (meta.quality.toLowerCase().includes(prefQ.replace("4k", "2160p")) || meta.quality.toLowerCase().includes(prefQ)) {
+    score += 50;
+  }
+  if (s.url) score += 25;
+  else if (s.infoHash && getDebridConfig()?.apiKey) score += 15;
+  return score;
 }
 
 function restoreNativeVideo() {
@@ -120,12 +167,14 @@ function bindMediaEvents(media) {
   media.addEventListener("play", () => {
     if (media !== video) return;
     $("playToggle").textContent = "Ⅱ";
+    $("playBottomBtn").textContent = "Ⅱ";
     hideState();
     showControls();
   });
   media.addEventListener("pause", () => {
     if (media !== video) return;
     $("playToggle").textContent = "▶";
+    $("playBottomBtn").textContent = "▶";
     showControls();
   });
   media.addEventListener("waiting", () => {
@@ -136,7 +185,7 @@ function bindMediaEvents(media) {
     updateLoadProgress(100, "Ready to play");
     setTimeout(() => {
       if (media === video && !video.paused) hideState();
-    }, 200);
+    }, 180);
   });
   media.addEventListener("playing", () => {
     if (media === video) hideState();
@@ -158,9 +207,15 @@ function bindMediaEvents(media) {
       return;
     }
     if (mediaEngine === "native" && activeStream >= 0 && !hls && !dash) {
-      await fallbackToMovi("Switching to WebCodecs/WASM decoder…");
+      const ok = await fallbackToMovi("Switching to WebCodecs/WASM decoder…");
+      if (ok) return;
+    }
+    // Auto-fallback to next available stream
+    if (activeStream + 1 < streams.length) {
+      toast("Source failed, trying next stream…");
+      playStream(activeStream + 1);
     } else {
-      showState("This source could not be played. Try another source.");
+      showState("This source could not be played. Open Sources to pick another.");
     }
   });
 }
@@ -190,8 +245,7 @@ async function fallbackToMovi(reason = "Trying advanced decoder…") {
       moviPlayer.setAttribute("engine", "wasm shaka dashjs hlsjs native");
       moviPlayer.setAttribute("fallback", "native");
       moviPlayer.setAttribute("preload", "metadata");
-      moviPlayer.style.cssText =
-        "position:absolute;inset:0;width:100%;height:100%;background:#000;z-index:0";
+      moviPlayer.style.cssText = "position:absolute;inset:0;width:100%;height:100%;background:#000;z-index:0";
       bindMediaEvents(moviPlayer);
     }
     if (moviPlayer.parentElement !== $("cinemaPlayer")) {
@@ -203,12 +257,10 @@ async function fallbackToMovi(reason = "Trying advanced decoder…") {
     mediaEngine = "movi";
     moviPlayer.src = playTarget;
     await Promise.resolve();
-    moviPlayer.play?.().catch(() => showState("Advanced decoder could not start. Try another source."));
-    $("subtitle").textContent = `${s.sourceName || "ADDON"} · ADVANCED DECODER`;
+    moviPlayer.play?.().catch(() => {});
     return true;
   } catch {
     restoreNativeVideo();
-    showState("This format is not supported. Try another source.");
     return false;
   }
 }
@@ -231,64 +283,214 @@ async function resolveMediaId() {
   return id;
 }
 
-async function discover(streamId = currentStreamId) {
+async function discoverAndAutoPlay(streamId = currentStreamId) {
   currentStreamId = streamId;
-  showState("Finding streams from addons & JS plugins…", true);
+  showState("Finding preferred stream…", true);
   try {
     await resolveMediaId();
-  } catch (e) {
-    showState(e.message);
-    return;
-  }
+  } catch {}
   if (!currentStreamId) currentStreamId = id;
 
+  const queryId =
+    type === "series" && !String(currentStreamId).includes(":")
+      ? `${currentStreamId}:${urlSeason}:${urlEpisode}`
+      : currentStreamId;
+
   const [addonStreams, pluginStreams] = await Promise.all([
-    currentStreamId ? fetchAddonStreams(getAddons(), type, currentStreamId) : Promise.resolve([]),
-    tmdb ? runPluginScrapers(getPluginRepos(), tmdb, type) : Promise.resolve([]),
+    queryId ? fetchAddonStreams(getAddons(), type, queryId) : Promise.resolve([]),
+    tmdb
+      ? runPluginScrapers(
+          getPluginRepos(),
+          tmdb,
+          type,
+          type === "series" ? urlSeason : null,
+          type === "series" ? urlEpisode : null
+        )
+      : Promise.resolve([]),
   ]);
 
-  streams = [...pluginStreams, ...addonStreams];
-  renderSources();
-  if (streams.length) {
-    hideState();
-    openPanel("sources");
-  } else {
-    showState("No streams found. Try installing more addons or JS plugins.");
+  const settings = getSettings();
+  streams = [...pluginStreams, ...addonStreams]
+    .map((s) => ({ ...s, _meta: detectStreamMeta(s), _score: scoreStream(s, settings) }))
+    .sort((a, b) => b._score - a._score);
+
+  if (!streams.length) {
+    showState("No streams found. Install addons or JS plugins in Addons & Plugins.");
+    renderPanel();
+    return;
+  }
+
+  await playStream(0);
+}
+
+function updateActiveHeaderCard() {
+  const s = streams[activeStream];
+  if (!s) return;
+  const meta = s._meta || detectStreamMeta(s);
+  const initials = (s.sourceName || "NP").slice(0, 2).toUpperCase();
+  $("panelAvatar").textContent = initials;
+  $("panelActiveTitle").textContent = `${s.sourceName || "Source"} · ${meta.language}`;
+  $("panelActiveQuality").textContent = meta.quality || "HD";
+  $("panelActiveQuality").hidden = !meta.quality;
+  $("panelActiveSub").textContent = `${meta.language} audio · ${video.playbackRate}× speed`;
+  $("qualityBadgeText").textContent = /2160p|4k/i.test(meta.quality) ? "4K" : meta.quality || "HD";
+}
+
+function renderSourcesTab() {
+  if (!streams.length) {
+    $("panelContent").innerHTML = '<p class="panel-note">No streams returned by your installed addons or plugins.</p>';
+    return;
+  }
+
+  const counts = { ALL: streams.length, DASH: 0, HLS: 0, MP4: 0 };
+  streams.forEach((s) => {
+    const f = (s._meta || detectStreamMeta(s)).format;
+    if (counts[f] !== undefined) counts[f]++;
+  });
+
+  const filtered = streams
+    .map((s, i) => ({ s, i, m: s._meta || detectStreamMeta(s) }))
+    .filter((x) => formatFilter === "ALL" || x.m.format === formatFilter);
+
+  // Group by provider (sourceName)
+  const groups = new Map();
+  for (const item of filtered) {
+    const key = item.s.sourceName || "Provider";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+
+  let html = `
+    <div class="source-subhead">
+      <span>${groups.size} provider${groups.size === 1 ? "" : "s"}</span>
+      <span>Switch if playback stutters</span>
+    </div>
+    <div class="format-pills">
+      <button class="format-pill ${formatFilter === "ALL" ? "active" : ""}" data-fmt="ALL">All ${counts.ALL}</button>
+      ${counts.DASH ? `<button class="format-pill ${formatFilter === "DASH" ? "active" : ""}" data-fmt="DASH">DASH ${counts.DASH}</button>` : ""}
+      ${counts.HLS ? `<button class="format-pill ${formatFilter === "HLS" ? "active" : ""}" data-fmt="HLS">HLS ${counts.HLS}</button>` : ""}
+      ${counts.MP4 ? `<button class="format-pill ${formatFilter === "MP4" ? "active" : ""}" data-fmt="MP4">MP4 ${counts.MP4}</button>` : ""}
+    </div>
+  `;
+
+  for (const [providerName, items] of groups) {
+    const isProviderActive = items.some((x) => x.i === activeStream);
+    const first = items[0];
+    const uniqueLangs = [];
+    const seenLangs = new Set();
+    for (const item of items) {
+      if (!seenLangs.has(item.m.language)) {
+        seenLangs.add(item.m.language);
+        uniqueLangs.push(item);
+      }
+    }
+
+    html += `
+      <div class="provider-card ${isProviderActive ? "active" : ""}">
+        <div class="provider-top" data-stream="${first.i}">
+          <div class="provider-icon">${esc(providerName.slice(0, 1).toUpperCase())}</div>
+          <div class="provider-info">
+            <strong>${esc(providerName)}</strong>
+            <div class="provider-meta-row">
+              <span>${esc(first.m.format)} · ${uniqueLangs.length} language${uniqueLangs.length === 1 ? "" : "s"}</span>
+              <span class="pill-tag">${esc(first.m.quality)}</span>
+              ${isProviderActive ? '<span class="status-active-pill">● Active</span>' : '<span class="status-avail">Available</span>'}
+            </div>
+          </div>
+        </div>
+        <div class="lang-pills">
+          ${uniqueLangs
+            .slice(0, 5)
+            .map(
+              (x) => `
+            <button class="lang-pill ${x.i === activeStream ? "active" : ""}" data-stream="${x.i}">
+              ${esc(x.m.language)}
+            </button>`
+            )
+            .join("")}
+          ${uniqueLangs.length > 5 ? `<span class="lang-pill">+${uniqueLangs.length - 5} languages</span>` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  $("panelContent").innerHTML = html;
+}
+
+function renderQualityTab() {
+  const seen = new Map();
+  streams.forEach((s, i) => {
+    const q = (s._meta || detectStreamMeta(s)).quality;
+    if (!seen.has(q)) seen.set(q, i);
+  });
+  $("panelContent").innerHTML = [...seen.entries()]
+    .map(
+      ([q, idx]) => `
+      <button class="panel-item ${streams[activeStream]?._meta?.quality === q ? "active" : ""}" data-stream="${idx}">
+        <span><strong>${esc(q)}</strong><small>${esc(streams[idx].sourceName)}</small></span>
+        <span>${streams[activeStream]?._meta?.quality === q ? "✓" : "›"}</span>
+      </button>`
+    )
+    .join("");
+}
+
+function renderPanel() {
+  document.querySelectorAll(".panel-tab").forEach((t) => {
+    t.classList.toggle("active", t.dataset.tab === panelMode);
+  });
+  updateActiveHeaderCard();
+
+  if (panelMode === "sources") return renderSourcesTab();
+  if (panelMode === "quality") return renderQualityTab();
+  if (panelMode === "audio") {
+    $("panelContent").innerHTML = '<p class="panel-note">Using embedded stream audio. Switch languages in the Source tab if multiple audio tracks are listed.</p>';
+    return;
+  }
+  if (panelMode === "subtitles") {
+    const subs = streams[activeStream]?.subtitles || [];
+    $("panelContent").innerHTML = subs.length
+      ? subs
+          .map(
+            (x, i) => `
+          <button class="panel-item" data-sub="${i}">
+            <span><strong>${esc(x.lang || x.label || `Subtitle ${i + 1}`)}</strong></span>
+            <span>›</span>
+          </button>`
+          )
+          .join("")
+      : '<p class="panel-note">No external subtitles provided for this source.</p>';
+    return;
+  }
+  if (panelMode === "settings") {
+    $("panelContent").innerHTML = `
+      <label style="font-size:11.5px;color:var(--muted)">PLAYBACK SPEED</label>
+      <select id="speedSelect" class="panel-select">
+        ${[0.5, 0.75, 1, 1.25, 1.5, 2]
+          .map((v) => `<option value="${v}" ${video.playbackRate === v ? "selected" : ""}>${v}×</option>`)
+          .join("")}
+      </select>
+      <label style="font-size:11.5px;color:var(--muted);margin-top:6px">SCREEN FIT</label>
+      <select id="fitSelect" class="panel-select">
+        <option value="contain">Fit</option>
+        <option value="cover">Fill</option>
+      </select>
+      <button class="panel-item" id="forceTranscodeBtn"><span><strong>Force FFmpeg Transcode</strong><small>Fix silent audio or codec errors</small></span><span>↻</span></button>
+      <button class="panel-item" id="reloadStreamsBtn"><span><strong>Reload All Sources</strong><small>Re-query addons & JS plugins</small></span><span>↻</span></button>
+    `;
   }
 }
 
-function renderSources() {
-  if (!streams.length) {
-    $("panelContent").innerHTML = '<p class="panel-note">No streams were returned.</p>';
-    return;
-  }
-  const groups = new Map();
-  streams.forEach((s, i) => {
-    const key = s.sourceName || s.addonName || "Source";
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push({ s, i });
-  });
+function openPanel(mode = "sources") {
+  panelMode = mode;
+  $("panel").classList.add("open");
+  $("panel").setAttribute("aria-hidden", "false");
+  renderPanel();
+  showControls();
+}
 
-  let html = "";
-  for (const [name, items] of groups) {
-    html += `<div class="panel-section source-provider">${esc(name)} <span>${items.length}</span></div>`;
-    for (const { s, i } of items) {
-      const chips = [s.quality, s.codec, s.size, s.infoHash && !s.url ? "Debrid" : ""]
-        .filter(Boolean)
-        .map((v) => `<i class="source-chip">${esc(v)}</i>`)
-        .join("");
-      html += `
-        <button class="panel-item source-card ${i === activeStream ? "active" : ""}" data-stream="${i}">
-          <span class="source-card-main">
-            <strong>${esc(s.name || "Stream")}</strong>
-            <span class="source-chips">${chips}</span>
-            <small>${esc(s.description || "")}</small>
-          </span>
-          <span class="item-mark">${i === activeStream ? "✓" : "›"}</span>
-        </button>`;
-    }
-  }
-  $("panelContent").innerHTML = html;
+function closePanel() {
+  $("panel").classList.remove("open");
+  $("panel").setAttribute("aria-hidden", "true");
 }
 
 function playUrlWithEngine(playableUrl, s, isTranscoded = false) {
@@ -337,17 +539,15 @@ async function playStream(index) {
       s = { ...s, url: resolved.url };
       streams[index] = s;
     } catch (err) {
+      if (index + 1 < streams.length) return playStream(index + 1);
       showState(err.message);
       return;
     }
   }
 
   if (!s.url && s.externalUrl) {
+    if (index + 1 < streams.length) return playStream(index + 1);
     window.open(s.externalUrl, "_blank", "noopener");
-    return;
-  }
-  if (!s.url) {
-    toast("Unsupported stream type");
     return;
   }
 
@@ -362,7 +562,6 @@ async function playStream(index) {
   const settings = getSettings();
   const headers = s.headers || {};
   const ext = s.url.split("?")[0].toLowerCase();
-  const hasHeaders = Object.keys(headers).length > 0;
   const isMkvOrLegacy = /\.(mkv|avi|flv|wmv|ts)$/i.test(ext);
   const isAdaptive = ext.endsWith(".m3u8") || ext.endsWith(".mpd") || s.type === "m3u8" || s.type === "mpd";
 
@@ -370,96 +569,15 @@ async function playStream(index) {
   if (backend.ok && !isAdaptive) {
     if (isMkvOrLegacy && backend.ffmpeg && settings.ffmpegMode !== "direct") {
       playableUrl = buildStreamProxyUrl(s.url, headers, settings.ffmpegMode || "auto");
-    } else if (hasHeaders || settings.proxyMode === "always") {
+    } else if (Object.keys(headers).length > 0 || settings.proxyMode === "always") {
       playableUrl = buildStreamProxyUrl(s.url, headers, "direct");
     }
   }
 
-  showState("Connecting to source…", true);
-  $("subtitle").textContent = `${s.sourceName || "ADDON"} · ${s.quality || s.name || "STREAM"}`;
+  showState(`Starting ${s.sourceName || "stream"}…`, true);
   playUrlWithEngine(playableUrl, s, false);
-  renderSubtitles(s);
-  closePanel();
-}
-
-function renderSubtitles(s) {
-  const subs = Array.isArray(s?.subtitles) ? s.subtitles : [];
-  $("panelContent").innerHTML = subs.length
-    ? `<p class="panel-note">Select an external subtitle track (auto-converted to WebVTT).</p>` +
-      subs
-        .map(
-          (x, i) => `
-        <button class="panel-item" data-sub="${i}">
-          <span><strong>${esc(x.lang || x.label || `Subtitle ${i + 1}`)}</strong></span>
-          <span class="item-mark">›</span>
-        </button>`
-        )
-        .join("")
-    : '<p class="panel-note">No external subtitles were supplied for this source.</p>';
-}
-
-function openPanel(mode) {
-  panelMode = mode;
-  $("panelTitle").textContent =
-    {
-      sources: "Sources",
-      subtitles: "Subtitles",
-      audio: "Audio tracks",
-      settings: "Playback settings",
-      episodes: "Episodes",
-      more: "More options",
-    }[mode] || mode;
-  $("panel").classList.add("open");
-  $("panel").setAttribute("aria-hidden", "false");
-  if (mode === "sources") renderSources();
-  if (mode === "subtitles") renderSubtitles(streams[activeStream] || {});
-  if (mode === "audio") {
-    $("panelContent").innerHTML = '<p class="panel-note">Using default audio stream.</p>';
-  }
-  if (mode === "settings") {
-    $("panelContent").innerHTML = `
-      <div class="panel-section">PLAYBACK SPEED</div>
-      <select id="speedSelect" class="panel-select">
-        ${[0.5, 0.75, 1, 1.25, 1.5, 2]
-          .map((v) => `<option value="${v}" ${video.playbackRate === v ? "selected" : ""}>${v}×</option>`)
-          .join("")}
-      </select>
-      <div class="panel-section">SCREEN FIT</div>
-      <select id="fitSelect" class="panel-select">
-        <option value="contain">Fit</option>
-        <option value="cover">Fill</option>
-      </select>
-      <div class="panel-section">COMPATIBILITY</div>
-      <button class="panel-item" id="forceTranscodeBtn"><span><strong>Force FFmpeg Transcode</strong><small>Fix silent audio or black screen</small></span><span class="item-mark">↻</span></button>
-    `;
-  }
-  if (mode === "episodes") {
-    const eps = window.__episodes || [];
-    $("panelContent").innerHTML = eps.length
-      ? eps
-          .map(
-            (v, i) => `
-          <button class="panel-item" data-episode="${esc(v.id)}">
-            <span><strong>S${v.season || 1} · E${v.episode || i + 1} — ${esc(v.title || "Episode")}</strong></span>
-            <span class="item-mark">›</span>
-          </button>`
-          )
-          .join("")
-      : '<p class="panel-note">No episode list available.</p>';
-  }
-  if (mode === "more") {
-    $("panelContent").innerHTML = `
-      <button class="panel-item" id="externalBtn"><span><strong>Open source URL</strong><small>Open raw stream in new tab</small></span><span class="item-mark">↗</span></button>
-      <button class="panel-item" id="reloadStreams"><span><strong>Reload sources</strong><small>Query addons & plugins again</small></span><span class="item-mark">↻</span></button>
-    `;
-  }
-  showControls();
-}
-
-function closePanel() {
-  $("panel").classList.remove("open");
-  $("panel").setAttribute("aria-hidden", "true");
-  panelMode = "";
+  if ($("panel").classList.contains("open")) renderPanel();
+  else updateActiveHeaderCard();
 }
 
 function togglePlay() {
@@ -477,16 +595,16 @@ function seek(delta) {
 
 function showControls() {
   if (locked) return;
-  document.querySelectorAll(".cinema-top,.center-controls,.cinema-bottom").forEach((x) => {
+  document.querySelectorAll(".cinema-top,.center-controls,.cinema-bottom,.watching-meta,.left-lock-btn").forEach((x) => {
     x.classList.remove("controls-hidden");
   });
   clearTimeout(hideTimer);
   if (!video.paused && !$("panel").classList.contains("open")) {
     hideTimer = setTimeout(() => {
-      document.querySelectorAll(".cinema-top,.center-controls,.cinema-bottom").forEach((x) => {
+      document.querySelectorAll(".cinema-top,.center-controls,.cinema-bottom,.watching-meta,.left-lock-btn").forEach((x) => {
         x.classList.add("controls-hidden");
       });
-    }, 3200);
+    }, 3400);
   }
 }
 
@@ -498,27 +616,34 @@ function toggleFullscreen() {
 }
 
 $("playToggle").onclick = togglePlay;
+$("playBottomBtn").onclick = togglePlay;
 $("tapToggle").onclick = togglePlay;
 $("seekBack").onclick = () => seek(-10);
 $("seekForward").onclick = () => seek(10);
 $("tapBack").onclick = () => seek(-10);
 $("tapForward").onclick = () => seek(10);
 $("fullscreen").onclick = toggleFullscreen;
-$("sourcesBtn").onclick = () => openPanel("sources");
-$("subtitlesBtn").onclick = () => openPanel("subtitles");
-$("audioBtn").onclick = () => openPanel("audio");
-$("settingsBtn").onclick = () => openPanel("settings");
-$("episodesBtn").onclick = () => openPanel("episodes");
-$("moreControl").onclick = () => openPanel("more");
-$("closePanel").onclick = closePanel;
-$("speedBtn").onclick = () => {
-  video.playbackRate = video.playbackRate >= 2 ? 0.5 : video.playbackRate + 0.25;
-  $("speedBtn").querySelector("span").textContent = `${video.playbackRate}×`;
-  toast(`Speed ${video.playbackRate}×`);
+$("fullscreenTopBtn").onclick = toggleFullscreen;
+$("pipTopBtn").onclick = () => video.requestPictureInPicture?.();
+$("muteBtn").onclick = () => {
+  video.muted = !video.muted;
+  $("muteBtn").textContent = video.muted ? "🔇" : "🔊";
 };
+$("sourcesBtn").onclick = () => openPanel("sources");
+$("qualityBtn").onclick = () => openPanel("quality");
+$("audioBtn").onclick = () => openPanel("audio");
+$("subtitlesBtn").onclick = () => openPanel("subtitles");
+$("settingsBtn").onclick = () => openPanel("settings");
+$("closePanel").onclick = closePanel;
+
+$("panelTabs").addEventListener("click", (e) => {
+  const tab = e.target.closest("[data-tab]");
+  if (tab) openPanel(tab.dataset.tab);
+});
+
 $("lockControl").onclick = () => {
   locked = true;
-  document.querySelectorAll(".cinema-top,.center-controls,.cinema-bottom").forEach((x) => {
+  document.querySelectorAll(".cinema-top,.center-controls,.cinema-bottom,.watching-meta,.left-lock-btn").forEach((x) => {
     x.classList.add("controls-hidden");
   });
   $("lockBadge").hidden = false;
@@ -530,13 +655,20 @@ $("unlockControl").onclick = () => {
 };
 
 $("panelContent").addEventListener("click", (e) => {
-  const s = e.target.closest("[data-stream]");
-  if (s) return playStream(Number(s.dataset.stream));
-
+  const fmtBtn = e.target.closest("[data-fmt]");
+  if (fmtBtn) {
+    formatFilter = fmtBtn.dataset.fmt;
+    renderSourcesTab();
+    return;
+  }
+  const st = e.target.closest("[data-stream]");
+  if (st) {
+    playStream(Number(st.dataset.stream));
+    return;
+  }
   const sub = e.target.closest("[data-sub]");
   if (sub) {
-    const stream = streams[activeStream];
-    const track = stream?.subtitles?.[Number(sub.dataset.sub)];
+    const track = streams[activeStream]?.subtitles?.[Number(sub.dataset.sub)];
     if (track?.url) {
       video.querySelectorAll("track").forEach((t) => t.remove());
       const el = document.createElement("track");
@@ -551,13 +683,6 @@ $("panelContent").addEventListener("click", (e) => {
     }
     return closePanel();
   }
-
-  const ep = e.target.closest("[data-episode]");
-  if (ep) {
-    closePanel();
-    return discover(ep.dataset.episode);
-  }
-
   if (e.target.closest("#forceTranscodeBtn")) {
     const cur = streams[activeStream];
     if (cur?.url) {
@@ -567,15 +692,17 @@ $("panelContent").addEventListener("click", (e) => {
       toast("FFmpeg transcode started");
     }
   }
-  if (e.target.closest("#externalBtn")) {
-    const u = streams[activeStream]?.url;
-    if (u) window.open(u, "_blank", "noopener");
+  if (e.target.closest("#reloadStreamsBtn")) {
+    closePanel();
+    discoverAndAutoPlay();
   }
-  if (e.target.closest("#reloadStreams")) discover();
 });
 
 $("panelContent").addEventListener("change", (e) => {
-  if (e.target.id === "speedSelect") video.playbackRate = Number(e.target.value);
+  if (e.target.id === "speedSelect") {
+    video.playbackRate = Number(e.target.value);
+    updateActiveHeaderCard();
+  }
   if (e.target.id === "fitSelect") video.style.objectFit = e.target.value;
 });
 
@@ -594,7 +721,7 @@ document.addEventListener("keydown", (e) => {
   } else if (e.code === "ArrowLeft") seek(-10);
   else if (e.code === "ArrowRight") seek(10);
   else if (e.key.toLowerCase() === "f") toggleFullscreen();
-  else if (e.key.toLowerCase() === "m") video.muted = !video.muted;
+  else if (e.key.toLowerCase() === "m") $("muteBtn").click();
 });
 
 $("cinemaPlayer").addEventListener("mousemove", showControls);
@@ -604,7 +731,16 @@ async function init() {
   initAuthAndSync().catch(() => {});
   const pending = getPendingPlayback();
 
-  progressSaveTimer = setInterval(() => {
+  if (pending?.item) {
+    const item = pending.item;
+    const runtimeText = item.runtime ? `${Math.floor(item.runtime / 60)}h ${item.runtime % 60}m` : "";
+    const subParts = [item.year, item.rating, runtimeText].filter(Boolean);
+    $("subtitle").textContent = [item.year, runtimeText].filter(Boolean).join(" · ") || "NAVPLAY";
+    $("watchingSub").textContent = subParts.join(" · ");
+    $("watchingDesc").textContent = item.overview || "";
+  }
+
+  setInterval(() => {
     if (!video.paused && Number.isFinite(video.currentTime) && video.currentTime > 5 && pending?.item) {
       saveWatchProgress({
         ...pending.item,
@@ -616,33 +752,12 @@ async function init() {
   }, 5000);
 
   if (pending && Array.isArray(pending.streams) && pending.streams.length) {
-    streams = pending.streams;
-    renderSources();
+    streams = pending.streams.map((s) => ({ ...s, _meta: detectStreamMeta(s) }));
     await playStream(pending.activeIndex || 0);
     return;
   }
 
-  if (type === "series") {
-    try {
-      await resolveMediaId();
-      const metaAddons = getAddons().filter((a) => a.enabled !== false && addonHasResource(a, "meta"));
-      const all = await Promise.all(
-        metaAddons.map(async (a) => {
-          try {
-            const d = await fetchJson(addonEndpoint(a.url, "meta", type, id));
-            return d.meta?.videos || [];
-          } catch {
-            return [];
-          }
-        })
-      );
-      window.__episodes = [...new Map(all.flat().map((v) => [v.id, v])).values()].sort(
-        (a, b) => (a.season || 0) - (b.season || 0) || (a.episode || 0) - (b.episode || 0)
-      );
-    } catch {}
-  }
-
-  await discover();
+  await discoverAndAutoPlay();
 }
 
 init();

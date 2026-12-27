@@ -48,7 +48,7 @@
           <div class="hero-meta" id="heroMeta"></div>
           <p class="hero-overview" id="heroOverview">Discover movies &amp; series with Stremio addons, JS plugins, and in-browser playback.</p>
           <div class="hero-actions">
-            <button class="btn primary" id="heroPlayBtn">▶ Play / Find Streams</button>
+            <button class="btn primary" id="heroPlayBtn">▶ Play</button>
             <button class="btn glass-dark" id="heroDetailsBtn">ⓘ Details</button>
           </div>
         </div>
@@ -268,6 +268,31 @@
             <option value="direct">Direct Range Proxy only</option>
           </select>
 
+          <label style="display:block;font-size:12.5px;margin-bottom:6px;color:var(--text-muted)">Preferred Language (Auto-Play)</label>
+          <select class="input" id="preferredLangSelect" style="width:100%;margin-bottom:14px">
+            <option value="auto">Auto / Any Language</option>
+            <option value="Telugu">Telugu</option>
+            <option value="Tamil">Tamil</option>
+            <option value="Hindi">Hindi</option>
+            <option value="English">English</option>
+            <option value="Malayalam">Malayalam</option>
+            <option value="Kannada">Kannada</option>
+          </select>
+
+          <label style="display:block;font-size:12.5px;margin-bottom:6px;color:var(--text-muted)">Preferred Quality (Auto-Play)</label>
+          <select class="input" id="preferredQualitySelect" style="width:100%;margin-bottom:14px">
+            <option value="auto">Best Available (4K / 1080p)</option>
+            <option value="2160p">4K / 2160p</option>
+            <option value="1080p">1080p Full HD</option>
+            <option value="720p">720p HD</option>
+            <option value="480p">480p SD</option>
+          </select>
+
+          <label style="display:block;font-size:12.5px;margin-bottom:6px;color:var(--text-muted)">Preferred Addon / Plugin (Auto-Play)</label>
+          <select class="input" id="preferredAddonSelect" style="width:100%;margin-bottom:14px">
+            <option value="auto">Auto (All Enabled Addons &amp; Plugins)</option>
+          </select>
+
           <label style="display:block;font-size:12.5px;margin-bottom:6px;color:var(--text-muted)">TMDB API Key</label>
           <div class="input-row">
             <input class="input" id="tmdbKeyInput" type="text" />
@@ -299,7 +324,7 @@
             <h2 id="modalTitle" style="margin:0 0 6px">Title</h2>
             <div class="hero-meta" id="modalMeta" style="margin-bottom:10px"></div>
             <div class="hero-actions">
-              <button class="btn primary sm" id="modalFindStreamsBtn">▶ Find Streams</button>
+              <button class="btn primary sm" id="modalPlayBtn">▶ Play</button>
               <button class="btn sm" id="modalWatchlistBtn">♡ Watchlist</button>
             </div>
           </div>
@@ -311,14 +336,6 @@
             <select class="input" id="seasonSelect"></select>
             <select class="input" id="episodeSelect"></select>
           </div>
-        </div>
-
-        <div id="streamsSection">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-            <strong style="font-size:14px">Available Streams (Addons &amp; Plugins)</strong>
-            <span id="streamStatus" style="font-size:12.5px;color:var(--text-muted)">Click Find Streams to load</span>
-          </div>
-          <div class="streams-list" id="modalStreamsList"></div>
         </div>
       </div>
     </div>

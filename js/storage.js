@@ -37,6 +37,9 @@ const DEFAULT_SETTINGS = {
   tmdbKey: "032bb4acd80291322ea323660fde75bf",
   proxyMode: "auto",
   ffmpegMode: "auto",
+  preferredLang: "auto",
+  preferredQuality: "1080p",
+  preferredAddon: "auto",
 };
 
 function readJson(key, fallback) {

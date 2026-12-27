@@ -48,6 +48,13 @@ let moviPlayer = null;
 let moviLoadPromise = null;
 let mediaEngine = "native";
 
+const ICONS = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+  volOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+  volOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
+};
+
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;",
@@ -166,15 +173,15 @@ function bindMediaEvents(media) {
 
   media.addEventListener("play", () => {
     if (media !== video) return;
-    $("playToggle").textContent = "Ⅱ";
-    $("playBottomBtn").textContent = "Ⅱ";
+    $("playToggle").innerHTML = ICONS.pause;
+    $("playBottomBtn").innerHTML = ICONS.pause;
     hideState();
     showControls();
   });
   media.addEventListener("pause", () => {
     if (media !== video) return;
-    $("playToggle").textContent = "▶";
-    $("playBottomBtn").textContent = "▶";
+    $("playToggle").innerHTML = ICONS.play;
+    $("playBottomBtn").innerHTML = ICONS.play;
     showControls();
   });
   media.addEventListener("waiting", () => {
@@ -663,7 +670,7 @@ $("fullscreenTopBtn").onclick = toggleFullscreen;
 $("pipTopBtn").onclick = () => video.requestPictureInPicture?.();
 $("muteBtn").onclick = () => {
   video.muted = !video.muted;
-  $("muteBtn").textContent = video.muted ? "🔇" : "🔊";
+  $("muteBtn").innerHTML = video.muted ? ICONS.volOff : ICONS.volOn;
 };
 $("sourcesBtn").onclick = () => openPanel("sources");
 $("qualityBtn").onclick = () => openPanel("quality");

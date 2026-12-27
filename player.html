@@ -17,7 +17,7 @@
 
     <div id="playerOverlay" class="playback-state">
       <span class="state-spinner"></span>
-      <span id="stateText">Finding best stream…</span>
+      <span id="stateText">Finding preferred stream…</span>
       <div id="loadingProgress" class="loading-progress" hidden>
         <div class="loading-progress-track"><i id="loadingProgressFill"></i></div>
         <span id="loadingPercent"></span>
@@ -32,26 +32,44 @@
 
     <!-- Top Bar -->
     <header class="cinema-top controls-visible">
-      <a class="back-button" href="index.html" aria-label="Back">‹</a>
+      <a class="back-button" href="index.html" aria-label="Back" title="Back">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+      </a>
       <div class="movie-heading">
         <strong id="title">Loading title…</strong>
-        <span id="subtitle">NAVVORA PLAYER</span>
+        <span id="subtitle">NAVPLAY PLAYER</span>
       </div>
       <div class="top-actions">
-        <button id="episodesTopBtn" title="Episodes" hidden>▤</button>
-        <button id="pipTopBtn" title="Picture in Picture">⧉</button>
-        <button id="fullscreenTopBtn" title="Fullscreen">⛶</button>
+        <button id="episodesTopBtn" title="Episodes" hidden aria-label="Episodes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 10h8M8 14h5"/></svg>
+        </button>
+        <button id="pipTopBtn" title="Picture in Picture" aria-label="Picture in Picture">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 9V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7"/><rect x="14" y="13" width="8" height="7" rx="1.5"/></svg>
+        </button>
+        <button id="fullscreenTopBtn" title="Fullscreen" aria-label="Fullscreen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        </button>
       </div>
     </header>
 
     <!-- Left Edge Lock Button -->
-    <button class="left-lock-btn controls-visible" id="lockControl" title="Lock controls">🔓</button>
+    <button class="left-lock-btn controls-visible" id="lockControl" title="Lock controls" aria-label="Lock controls">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+    </button>
 
-    <!-- Center Controls -->
+    <!-- Center Playback Controls -->
     <section class="center-controls controls-visible" id="centerControls">
-      <button class="round-control" id="seekBack" aria-label="Rewind 10 seconds">↺<small>10</small></button>
-      <button class="play-control" id="playToggle" aria-label="Play">▶</button>
-      <button class="round-control" id="seekForward" aria-label="Forward 10 seconds">↻<small>10</small></button>
+      <button class="round-control" id="seekBack" aria-label="Rewind 10 seconds" title="Rewind 10s">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        <small>10</small>
+      </button>
+      <button class="play-control" id="playToggle" aria-label="Play" title="Play / Pause">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+      </button>
+      <button class="round-control" id="seekForward" aria-label="Forward 10 seconds" title="Forward 10s">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+        <small>10</small>
+      </button>
     </section>
 
     <!-- Bottom-Left "YOU'RE WATCHING" Metadata Overlay -->
@@ -71,25 +89,48 @@
       </div>
       <div class="bottom-actions">
         <div class="bottom-left">
-          <button id="playBottomBtn" class="icon-only" title="Play / Pause">▶</button>
-          <button id="muteBtn" class="icon-only" title="Mute / Unmute">🔊</button>
+          <button id="playBottomBtn" class="player-icon-btn" title="Play / Pause" aria-label="Play or Pause">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+          </button>
+          <button id="muteBtn" class="player-icon-btn" title="Mute / Unmute" aria-label="Mute or Unmute">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
         </div>
         <div class="bottom-right">
-          <button id="qualityBtn" class="badge-btn" title="Quality"><span id="qualityBadgeText">4K</span></button>
-          <button id="sourcesBtn" title="Source"><span>⧉</span></button>
-          <button id="audioBtn" title="Audio"><span>ılı</span></button>
-          <button id="subtitlesBtn" title="Subtitles"><span style="font-size:12px;font-weight:800;border:1.5px solid #fff;border-radius:4px;padding:1px 4px">CC</span></button>
-          <button id="settingsBtn" title="Playback"><span>⚙</span></button>
-          <button id="fullscreen" title="Fullscreen"><span>⛶</span></button>
+          <button id="qualityBtn" class="badge-btn" title="Quality" aria-label="Quality">
+            <span id="qualityBadgeText">HD</span>
+          </button>
+          <button id="sourcesBtn" class="labeled-btn" title="Sources" aria-label="Sources">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 4.5-9 4.5-9-4.5L12 2Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/></svg>
+            <small>Sources</small>
+          </button>
+          <button id="audioBtn" class="labeled-btn" title="Audio" aria-label="Audio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v4M6 6v12M10 3v18M14 8v8M18 5v14M22 10v4"/></svg>
+            <small>Audio</small>
+          </button>
+          <button id="subtitlesBtn" class="labeled-btn" title="Subtitles" aria-label="Subtitles">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
+            <small>CC</small>
+          </button>
+          <button id="settingsBtn" class="labeled-btn" title="Playback Settings" aria-label="Playback Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+            <small>Settings</small>
+          </button>
+          <button id="fullscreen" class="player-icon-btn" title="Fullscreen" aria-label="Fullscreen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          </button>
         </div>
       </div>
     </footer>
 
     <div id="lockBadge" class="lock-badge" hidden>
-      <button id="unlockControl">🔒 Unlock</button>
+      <button id="unlockControl">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>Unlock</span>
+      </button>
     </div>
 
-    <!-- Floating Glass Right Panel (Screenshot Design) -->
+    <!-- Floating Glass Right Panel -->
     <aside id="panel" class="player-panel" aria-hidden="true">
       <div class="panel-header-card">
         <div class="panel-avatar" id="panelAvatar">NP</div>
@@ -104,11 +145,26 @@
       </div>
 
       <nav class="panel-tabs" id="panelTabs">
-        <button class="panel-tab active" data-tab="sources"><span>⛁</span><small>Source</small></button>
-        <button class="panel-tab" data-tab="quality"><span>HD</span><small>Quality</small></button>
-        <button class="panel-tab" data-tab="audio"><span>ılı</span><small>Audio</small></button>
-        <button class="panel-tab" data-tab="subtitles"><span>CC</span><small>Subtitles</small></button>
-        <button class="panel-tab" data-tab="settings"><span>⚙</span><small>Playback</small></button>
+        <button class="panel-tab active" data-tab="sources">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 4.5-9 4.5-9-4.5L12 2Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/></svg>
+          <small>Source</small>
+        </button>
+        <button class="panel-tab" data-tab="quality">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15V9m0 3h3m0-3v6M14 9h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2V9Z"/></svg>
+          <small>Quality</small>
+        </button>
+        <button class="panel-tab" data-tab="audio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v4M6 6v12M10 3v18M14 8v8M18 5v14M22 10v4"/></svg>
+          <small>Audio</small>
+        </button>
+        <button class="panel-tab" data-tab="subtitles">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
+          <small>Subtitles</small>
+        </button>
+        <button class="panel-tab" data-tab="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <small>Playback</small>
+        </button>
       </nav>
 
       <div id="panelContent" class="panel-content"></div>

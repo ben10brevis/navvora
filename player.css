@@ -71,11 +71,15 @@ html, body {
 .back-button {
   color: #fff;
   text-decoration: none;
-  font-size: 32px;
-  line-height: 1;
-  width: 32px;
-  text-align: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transition: background 0.18s;
 }
+.back-button:hover { background: rgba(255,255,255,0.12); }
+.back-button svg { width: 22px; height: 22px; }
 .movie-heading {
   display: flex;
   flex-direction: column;
@@ -102,10 +106,12 @@ html, body {
   border: 0;
   background: transparent;
   color: rgba(255, 255, 255, 0.9);
-  font-size: 18px;
+  display: grid;
+  place-items: center;
   cursor: pointer;
   transition: background 0.18s;
 }
+.top-actions button svg { width: 19px; height: 19px; }
 .top-actions button:hover {
   background: rgba(255, 255, 255, 0.12);
 }
@@ -115,15 +121,17 @@ html, body {
   left: 22px;
   top: 50%;
   transform: translateY(-50%);
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   border: 0;
   background: transparent;
   color: rgba(255, 255, 255, 0.88);
-  font-size: 16px;
+  display: grid;
+  place-items: center;
   cursor: pointer;
 }
+.left-lock-btn svg { width: 18px; height: 18px; }
 .left-lock-btn:hover {
   background: rgba(255, 255, 255, 0.12);
 }
@@ -138,24 +146,30 @@ html, body {
   gap: clamp(28px, 7vw, 84px);
 }
 .round-control {
-  width: 50px;
-  height: 50px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   border: 1px solid rgba(255,255,255,0.2);
   background: rgba(255,255,255,0.08);
   backdrop-filter: blur(12px);
   color: #fff;
-  font-size: 24px;
   position: relative;
+  display: grid;
+  place-items: center;
   cursor: pointer;
+  transition: transform 0.15s, background 0.18s;
 }
+.round-control:hover { transform: scale(1.06); background: rgba(255,255,255,0.16); }
+.round-control svg { width: 28px; height: 28px; }
 .round-control small {
   position: absolute;
-  font-size: 9px;
-  font-weight: 700;
+  font-size: 9.5px;
+  font-weight: 800;
   left: 0;
   right: 0;
-  bottom: 11px;
+  top: 53%;
+  transform: translateY(-50%);
+  text-align: center;
 }
 .play-control {
   width: 72px;
@@ -165,11 +179,14 @@ html, body {
   background: rgba(255,255,255,0.26);
   backdrop-filter: blur(14px);
   color: #fff;
-  font-size: 26px;
-  padding-left: 4px;
+  display: grid;
+  place-items: center;
   cursor: pointer;
   box-shadow: 0 8px 32px rgba(0,0,0,0.45);
+  transition: transform 0.15s, background 0.18s;
 }
+.play-control:hover { transform: scale(1.06); background: rgba(255,255,255,0.34); }
+.play-control svg { width: 28px; height: 28px; }
 
 /* Bottom-Left "YOU'RE WATCHING" Metadata */
 .watching-meta {
@@ -244,31 +261,50 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 .bottom-left, .bottom-right {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 8px;
 }
 .bottom-actions button {
   border: 0;
   background: transparent;
-  color: #fff;
+  color: rgba(255,255,255,0.92);
   cursor: pointer;
-  font-size: 19px;
-  padding: 4px 6px;
+  border-radius: 10px;
+  padding: 6px 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
+  transition: background 0.16s, color 0.16s;
+}
+.bottom-actions button:hover {
+  background: rgba(255,255,255,0.12);
+  color: #fff;
+}
+.player-icon-btn svg, .labeled-btn svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.labeled-btn small {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 .badge-btn span {
   font-size: 11px;
   font-weight: 800;
-  padding: 3px 7px;
+  padding: 3px 8px;
   border-radius: 6px;
   background: #fff;
   color: #000;
+}
+@media (max-width: 650px) {
+  .labeled-btn small { display: none; }
 }
 
 /* Tap Zones & Loading Overlay */
@@ -411,7 +447,7 @@ html, body {
   cursor: pointer;
   font: inherit;
 }
-.panel-tab span { font-size: 14px; font-weight: 700; }
+.panel-tab svg { width: 16px; height: 16px; }
 .panel-tab small { font-size: 10.5px; font-weight: 600; }
 .panel-tab.active {
   background: #fff;
@@ -583,10 +619,17 @@ html, body {
 .lock-badge { position: absolute; z-index: 7; left: 20px; top: 50%; transform: translateY(-50%); }
 .lock-badge button {
   border: 1px solid var(--border);
-  background: rgba(0,0,0,0.72);
+  background: rgba(0,0,0,0.78);
+  backdrop-filter: blur(12px);
   color: #fff;
   border-radius: 999px;
   padding: 10px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
 }
 

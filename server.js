@@ -102,6 +102,7 @@ app.get("/api/health", (_req, res) => {
     name: "NavPlay Web",
     version: "2.0.0",
     ffmpeg: FFMPEG_AVAILABLE,
+    streamProxy: true,
   });
 });
 

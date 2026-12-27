@@ -1,15 +1,20 @@
 import { getSettings } from "./storage.js";
 
-let backendStatus = { checked: false, ok: false, ffmpeg: false };
+let backendStatus = { checked: false, ok: false, ffmpeg: false, streamProxy: false };
 
 export async function checkBackendHealth() {
   try {
     const res = await fetch("/api/health", { cache: "no-store" });
     if (!res.ok) throw new Error("Backend unavailable");
     const data = await res.json();
-    backendStatus = { checked: true, ok: Boolean(data.ok), ffmpeg: Boolean(data.ffmpeg) };
+    backendStatus = {
+      checked: true,
+      ok: Boolean(data.ok),
+      ffmpeg: Boolean(data.ffmpeg),
+      streamProxy: Boolean(data.streamProxy),
+    };
   } catch {
-    backendStatus = { checked: true, ok: false, ffmpeg: false };
+    backendStatus = { checked: true, ok: false, ffmpeg: false, streamProxy: false };
   }
   return backendStatus;
 }
@@ -150,12 +155,26 @@ export function normalizeStreamItem(stream, sourceName, sourceType = "addon") {
   };
 }
 
-export async function fetchAddonStreams(addons, type, id, onBatch = null) {
+export async function fetchAddonStreams(addons, type, id, onBatch = null, tmdbId = "", season = 1, episode = 1) {
   const enabled = addons.filter((a) => a.enabled !== false && addonHasResource(a, "stream"));
   const results = await Promise.all(
     enabled.map(async (addon) => {
       try {
-        const endpoint = addonEndpoint(addon.url, "stream", type, id);
+        const streamRes = (addon.manifest?.resources || []).find(
+          (r) => (typeof r === "string" ? r : r.name) === "stream"
+        );
+        const prefixes =
+          (typeof streamRes === "object" && Array.isArray(streamRes.idPrefixes) && streamRes.idPrefixes.length
+            ? streamRes.idPrefixes
+            : addon.manifest?.idPrefixes) || [];
+
+        let targetId = id;
+        if (tmdbId && prefixes.some((p) => p === "tmdb:" || p === "tmdb")) {
+          targetId = type === "series" ? `tmdb:${tmdbId}:${season}:${episode}` : `tmdb:${tmdbId}`;
+        }
+        if (!targetId) return [];
+
+        const endpoint = addonEndpoint(addon.url, "stream", type, targetId);
         const data = await fetchJson(endpoint, null, 7000);
         const items = (data.streams || []).map((s) =>
           normalizeStreamItem(s, addon.manifest?.name || "Addon", "addon")

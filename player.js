@@ -242,7 +242,7 @@ async function fallbackToMovi(reason = "Trying advanced decoder…") {
   const s = streams[activeStream];
   if (!s?.url || mediaEngine === "movi") return false;
   const backend = getBackendStatus();
-  const playTarget = backend.ok ? buildStreamProxyUrl(s.url, s.headers, "direct") : s.url;
+  const playTarget = backend.streamProxy ? buildStreamProxyUrl(s.url, s.headers, "direct") : s.url;
   showState(reason, true);
   try {
     stopEngines();
@@ -263,6 +263,9 @@ async function fallbackToMovi(reason = "Trying advanced decoder…") {
     nativeVideo.style.display = "none";
     video = moviPlayer;
     mediaEngine = "movi";
+    if (s.headers && Object.keys(s.headers).length) {
+      moviPlayer.setAttribute("headers", JSON.stringify(s.headers));
+    }
     moviPlayer.src = playTarget;
     await Promise.resolve();
     moviPlayer.play?.().catch(() => {});
@@ -352,7 +355,7 @@ async function discoverAndAutoPlay(streamId = currentStreamId) {
       type === "series" && !String(currentStreamId).includes(":")
         ? `${currentStreamId}:${urlSeason}:${urlEpisode}`
         : currentStreamId;
-    return queryId ? fetchAddonStreams(getAddons(), type, queryId, onBatch) : [];
+    return queryId || tmdb ? fetchAddonStreams(getAddons(), type, queryId, onBatch, tmdb, urlSeason, urlEpisode) : [];
   })();
 
   await Promise.all([pluginTask, addonTask]);
@@ -576,13 +579,30 @@ function closePanel() {
 
 function playUrlWithEngine(playableUrl, s, isTranscoded = false) {
   const ext = (s.url || "").split("?")[0].toLowerCase();
-  const isHls = !isTranscoded && (ext.endsWith(".m3u8") || s.type === "m3u8");
-  const isDash = !isTranscoded && (ext.endsWith(".mpd") || s.type === "mpd");
+  const isHls =
+    !isTranscoded &&
+    (ext.endsWith(".m3u8") || s.type === "m3u8" || s.type === "hls" || (s.url || "").toLowerCase().includes(".m3u8"));
+  const isDash =
+    !isTranscoded && (ext.endsWith(".mpd") || s.type === "mpd" || (s.url || "").toLowerCase().includes(".mpd"));
   const backend = getBackendStatus();
 
   if (isHls && window.Hls && Hls.isSupported()) {
     const hlsUrl = backend.ok ? buildProxyUrl(s.url, s.headers) : playableUrl;
-    hls = new Hls({ enableWorker: true, enableAudio: true, startFragPrefetch: true, maxBufferLength: 15 });
+    hls = new Hls({
+      enableWorker: true,
+      enableAudio: true,
+      startFragPrefetch: true,
+      maxBufferLength: 15,
+      xhrSetup: (xhr) => {
+        if (!backend.ok && s.headers) {
+          Object.entries(s.headers).forEach(([k, v]) => {
+            try {
+              xhr.setRequestHeader(k, v);
+            } catch {}
+          });
+        }
+      },
+    });
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       updateLoadProgress(96, "Preparing playback");
       if (hls.audioTracks?.length && hls.audioTrack < 0) {
@@ -637,6 +657,8 @@ async function playStream(index) {
     return;
   }
 
+  if (s.url.startsWith("//")) s = { ...s, url: `https:${s.url}` };
+
   restoreNativeVideo();
   activeStream = index;
   stopEngines();
@@ -649,20 +671,25 @@ async function playStream(index) {
   const headers = s.headers || {};
   const ext = s.url.split("?")[0].toLowerCase();
   const isMkvOrLegacy = /\.(mkv|avi|flv|wmv|ts)$/i.test(ext);
-  const isAdaptive = ext.endsWith(".m3u8") || ext.endsWith(".mpd") || s.type === "m3u8" || s.type === "mpd";
+  const isAdaptive =
+    ext.endsWith(".m3u8") ||
+    ext.endsWith(".mpd") ||
+    s.type === "m3u8" ||
+    s.type === "hls" ||
+    s.type === "mpd" ||
+    s.url.toLowerCase().includes(".m3u8");
 
   let playableUrl = s.url;
   const unsupportedAudio = s._meta?.unsupportedAudio;
-  if (backend.ok && !isAdaptive) {
+  if (backend.streamProxy && !isAdaptive) {
     if ((isMkvOrLegacy || unsupportedAudio) && backend.ffmpeg && settings.ffmpegMode !== "direct") {
       playableUrl = buildStreamProxyUrl(s.url, headers, isMkvOrLegacy ? settings.ffmpegMode || "auto" : "remux");
     } else if (Object.keys(headers).length > 0 || settings.proxyMode === "always") {
       playableUrl = buildStreamProxyUrl(s.url, headers, "direct");
     }
-  } else if (!backend.ffmpeg && !isAdaptive && unsupportedAudio) {
-    // On static/Vercel without FFmpeg, use WASM decoder for AC3/EAC3/DTS audio
-    showState(`Loading WASM audio decoder for ${s.sourceName || "stream"}…`, true);
-    await fallbackToMovi("Decoding surround audio…");
+  } else if (!backend.ffmpeg && !isAdaptive && (unsupportedAudio || isMkvOrLegacy)) {
+    showState(`Loading WASM decoder for ${s.sourceName || "stream"}…`, true);
+    await fallbackToMovi("Decoding stream in browser…");
     if ($("panel").classList.contains("open")) renderPanel();
     else updateActiveHeaderCard();
     return;

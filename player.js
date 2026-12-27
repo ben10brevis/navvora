@@ -216,6 +216,13 @@ function bindMediaEvents(media) {
       typeof video.webkitAudioDecodedByteCount === "number" &&
       video.webkitAudioDecodedByteCount === 0
     ) {
+      if (hls && hls.audioTracks?.length > 1 && !s._triedHlsTracks) {
+        s._triedHlsTracks = true;
+        const nextIdx = (hls.audioTrack + 1) % hls.audioTracks.length;
+        hls.audioTrack = nextIdx;
+        toast("Switched HLS audio track…");
+        return;
+      }
       s._triedAudioFix = true;
       const backend = getBackendStatus();
       if (backend.streamProxy && backend.ffmpeg) {
@@ -266,7 +273,11 @@ async function fallbackToMovi(reason = "Trying advanced decoder…", forceWasm =
   const s = streams[activeStream];
   if (!s?.url || mediaEngine === "movi") return false;
   const backend = getBackendStatus();
-  const playTarget = backend.streamProxy ? buildStreamProxyUrl(s.url, s.headers, "direct") : s.url;
+  const playTarget = backend.streamProxy
+    ? buildStreamProxyUrl(s.url, s.headers, "direct")
+    : backend.ok
+    ? buildProxyUrl(s.url, s.headers)
+    : s.url;
   showState(reason, true);
   try {
     stopEngines();
@@ -738,8 +749,11 @@ async function playStream(index) {
 }
 
 function togglePlay() {
-  if (video.paused) video.play().catch(() => toast("Playback could not start"));
-  else video.pause();
+  if (video.paused) {
+    video.muted = false;
+    if (video.volume === 0) video.volume = 1;
+    video.play().catch(() => toast("Playback could not start"));
+  } else video.pause();
   showControls();
 }
 

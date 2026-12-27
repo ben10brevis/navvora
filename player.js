@@ -123,12 +123,13 @@ function detectStreamMeta(s) {
   ];
   const language = (langs.find((x) => x[1].test(raw)) || [])[0] || "Original";
   const quality = (raw.match(/\b(2160p|4k|uhd|1080p|720p|480p|360p)\b/i) || [])[0]?.toUpperCase() || s.quality || "HD";
+  const unsupportedAudio = /\b(ac3|e-?ac-?3|ddp|dd\+|dd5\.1|dts|dts-hd|truehd|atmos|flac)\b/i.test(raw);
   const urlPath = (s.url || "").split("?")[0].toLowerCase();
   let format = "MP4";
   if (urlPath.endsWith(".m3u8") || s.type === "m3u8") format = "HLS";
   else if (urlPath.endsWith(".mpd") || s.type === "mpd") format = "DASH";
   else if (s.infoHash && !s.url) format = "DEBRID";
-  return { language, quality, format };
+  return { language, quality, format, unsupportedAudio };
 }
 
 function scoreStream(s, settings) {
@@ -486,7 +487,44 @@ function renderPanel() {
   if (panelMode === "sources") return renderSourcesTab();
   if (panelMode === "quality") return renderQualityTab();
   if (panelMode === "audio") {
-    $("panelContent").innerHTML = '<p class="panel-note">Using embedded stream audio. Switch languages in the Source tab if multiple audio tracks are listed.</p>';
+    const tracks = [];
+    if (hls?.audioTracks?.length) {
+      hls.audioTracks.forEach((t, i) => {
+        tracks.push({
+          index: i,
+          engine: "hls",
+          label: t.name || t.lang || t.language || `Audio ${i + 1}`,
+          sub: [t.lang, t.audioCodec].filter(Boolean).join(" · ") || "HLS Audio",
+          active: hls.audioTrack === i,
+        });
+      });
+    } else if (dash) {
+      const dTracks = dash.getTracksFor?.("audio") || [];
+      const cur = dash.getCurrentTrackFor?.("audio");
+      dTracks.forEach((t, i) => {
+        tracks.push({
+          index: i,
+          engine: "dash",
+          label: t.labels?.[0]?.text || t.lang || `Audio ${i + 1}`,
+          sub: [t.lang, t.codec].filter(Boolean).join(" · ") || "DASH Audio",
+          active: cur?.id === t.id,
+        });
+      });
+    }
+
+    $("panelContent").innerHTML =
+      (tracks.length
+        ? tracks
+            .map(
+              (t) => `
+          <button class="panel-item ${t.active ? "active" : ""}" data-audio="${t.index}" data-engine="${t.engine}">
+            <span><strong>${esc(t.label)}</strong><small>${esc(t.sub)}</small></span>
+            <span>${t.active ? "✓" : "›"}</span>
+          </button>`
+            )
+            .join("")
+        : '<p class="panel-note">Using embedded stream audio.</p>') +
+      `<button class="panel-item" id="fixAudioBtn"><span><strong>No Sound? Fix Audio</strong><small>Switch to AAC / WASM audio decoder</small></span><span>↻</span></button>`;
     return;
   }
   if (panelMode === "subtitles") {
@@ -547,6 +585,11 @@ function playUrlWithEngine(playableUrl, s, isTranscoded = false) {
     hls = new Hls({ enableWorker: true, enableAudio: true, startFragPrefetch: true, maxBufferLength: 15 });
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       updateLoadProgress(96, "Preparing playback");
+      if (hls.audioTracks?.length && hls.audioTrack < 0) {
+        hls.audioTrack = 0;
+      }
+      video.muted = false;
+      video.volume = 1;
       video.play().catch(() => showState("Press play to begin playback."));
     });
     hls.on(Hls.Events.ERROR, (_, d) => {
@@ -609,14 +652,24 @@ async function playStream(index) {
   const isAdaptive = ext.endsWith(".m3u8") || ext.endsWith(".mpd") || s.type === "m3u8" || s.type === "mpd";
 
   let playableUrl = s.url;
+  const unsupportedAudio = s._meta?.unsupportedAudio;
   if (backend.ok && !isAdaptive) {
-    if (isMkvOrLegacy && backend.ffmpeg && settings.ffmpegMode !== "direct") {
-      playableUrl = buildStreamProxyUrl(s.url, headers, settings.ffmpegMode || "auto");
+    if ((isMkvOrLegacy || unsupportedAudio) && backend.ffmpeg && settings.ffmpegMode !== "direct") {
+      playableUrl = buildStreamProxyUrl(s.url, headers, isMkvOrLegacy ? settings.ffmpegMode || "auto" : "remux");
     } else if (Object.keys(headers).length > 0 || settings.proxyMode === "always") {
       playableUrl = buildStreamProxyUrl(s.url, headers, "direct");
     }
+  } else if (!backend.ffmpeg && !isAdaptive && unsupportedAudio) {
+    // On static/Vercel without FFmpeg, use WASM decoder for AC3/EAC3/DTS audio
+    showState(`Loading WASM audio decoder for ${s.sourceName || "stream"}…`, true);
+    await fallbackToMovi("Decoding surround audio…");
+    if ($("panel").classList.contains("open")) renderPanel();
+    else updateActiveHeaderCard();
+    return;
   }
 
+  video.muted = false;
+  video.volume = 1;
   showState(`Starting ${s.sourceName || "stream"}…`, true);
   playUrlWithEngine(playableUrl, s, false);
   if ($("panel").classList.contains("open")) renderPanel();
@@ -697,7 +750,7 @@ $("unlockControl").onclick = () => {
   showControls();
 };
 
-$("panelContent").addEventListener("click", (e) => {
+$("panelContent").addEventListener("click", async (e) => {
   const fmtBtn = e.target.closest("[data-fmt]");
   if (fmtBtn) {
     formatFilter = fmtBtn.dataset.fmt;
@@ -725,6 +778,33 @@ $("panelContent").addEventListener("click", (e) => {
       toast("Subtitle loaded");
     }
     return closePanel();
+  }
+  const aud = e.target.closest("[data-audio]");
+  if (aud) {
+    const idx = Number(aud.dataset.audio);
+    const eng = aud.dataset.engine;
+    if (eng === "hls" && hls) hls.audioTrack = idx;
+    else if (eng === "dash" && dash) {
+      const tracks = dash.getTracksFor?.("audio") || [];
+      if (tracks[idx]) dash.setCurrentTrack(tracks[idx]);
+    }
+    renderPanel();
+    toast("Audio track switched");
+    return;
+  }
+  if (e.target.closest("#fixAudioBtn")) {
+    const cur = streams[activeStream];
+    if (!cur?.url) return;
+    closePanel();
+    const backend = getBackendStatus();
+    if (backend.ok && backend.ffmpeg) {
+      stopEngines();
+      playUrlWithEngine(buildStreamProxyUrl(cur.url, cur.headers, "remux"), cur, true);
+      toast("Remuxing audio to AAC…");
+    } else {
+      await fallbackToMovi("Switching to WASM audio decoder…");
+    }
+    return;
   }
   if (e.target.closest("#forceTranscodeBtn")) {
     const cur = streams[activeStream];

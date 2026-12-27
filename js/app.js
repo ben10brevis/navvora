@@ -115,6 +115,7 @@ function posterCardHtml(item) {
     )}'>
       <div class="poster-thumb">
         ${poster ? `<img src="${esc(poster)}" loading="lazy" alt="${esc(title)}" />` : ""}
+        <div class="poster-quick-play"><span class="poster-play-circle" data-quick-play="1" title="Play now">▶</span></div>
         ${rating ? `<span class="poster-badge">${esc(rating)}</span>` : ""}
         <span class="poster-type">${type === "series" ? "TV" : "MOVIE"}</span>
         ${progressBar}
@@ -306,13 +307,17 @@ $("searchInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter") performSearch();
 });
 
-// Delegated Poster Card Click
+// Delegated Poster Card Click (Quick-Play icon plays immediately; card opens Details)
 document.body.addEventListener("click", (e) => {
   const card = e.target.closest("[data-open-item]");
   if (!card) return;
   try {
     const item = JSON.parse(card.dataset.openItem);
-    openDetailsModal(item, false);
+    if (e.target.closest("[data-quick-play]")) {
+      launchPlayerForItem(item, 1, 1);
+      return;
+    }
+    openDetailsModal(item);
   } catch {}
 });
 

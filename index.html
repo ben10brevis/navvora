@@ -1,149 +1,296 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-ott="navplay" data-mode="amoled">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#08080d">
-  <meta name="description" content="Discover Telugu, Tamil, Hindi, Hollywood, Malayalam and Kannada movies on Navvora.">
-  <title>Navvora — Movies</title>
-  <link rel="preconnect" href="https://image.tmdb.org">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>NavPlay Web — Liquid Glass Media Hub</title>
+  <link rel="preconnect" href="https://image.tmdb.org" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/navplay.css" />
 </head>
 <body>
-  <header>
-    <div class="brand">NAVVORA <span>CINEMA</span></div>
-    <div class="nav-right">
-      <span class="nav-tag">SIX LANGUAGES · ONE MOVIE DESTINATION</span>
-      <a class="join" href="addons.html">ADDONS ↗</a><a class="join" href="https://t.me/navvoratelugu" target="_blank" rel="noopener">JOIN TELEGRAM ↗</a>
+  <div class="aurora" aria-hidden="true"></div>
+
+  <header class="topbar glass">
+    <div class="brand" id="brandHome">
+      <div class="brand-mark">▶</div>
+      <span>NavPlay</span>
+      <span class="brand-badge">WEB</span>
+    </div>
+
+    <nav class="nav-pills" aria-label="Main navigation">
+      <button class="nav-pill active" data-view="home">Home</button>
+      <button class="nav-pill" data-view="search">Search</button>
+      <button class="nav-pill" data-view="addons">Addons &amp; Plugins</button>
+      <button class="nav-pill" data-view="library">Library</button>
+      <button class="nav-pill" data-view="settings">Settings</button>
+    </nav>
+
+    <div class="topbar-right">
+      <span class="status-dot" id="backendBadge" title="Local Node CORS/FFmpeg Proxy status">
+        <i></i><span>Checking…</span>
+      </span>
+      <button class="icon-btn" id="quickThemeBtn" title="Switch Light / AMOLED">◐</button>
     </div>
   </header>
 
-  <main class="shell">
-    <section class="top-search-wrap" id="topSearchWrap">
-      <div class="search-box">
-        <span class="search-icon">⌕</span>
-        <input id="topSearch" type="search" placeholder="Search a movie title, alternate name or spelling…" autocomplete="off">
-        <span class="search-state" id="topSearchState"></span>
-      </div>
-      <div class="search-results" id="topSearchSection">
-        <div class="section-head"><div><h2>Choose the right movie</h2><p>Choose the exact title to view its details and matching catalogue entries.</p></div></div>
-        <div class="grid" id="topSearchGrid"></div>
-      </div>
-    </section>
-
-    <section class="hero">
-      <div class="hero-backdrop" id="heroBg"></div>
-      <div class="hero-inner">
+  <main class="app-shell">
+    <!-- HOME VIEW -->
+    <section class="view active" id="view-home">
+      <section class="hero" id="heroSection">
+        <div class="hero-bg" id="heroBg"></div>
         <div class="hero-content">
-          <div class="eyebrow">FEATURED ON NAVVORA</div>
-          <h1 id="heroTitle">Your next movie night starts here.</h1>
-          <div class="hero-meta-row" id="heroMeta"></div>
-          <p id="heroOverview">Discover movies across six languages.</p>
+          <div class="hero-kicker" id="heroKicker">✦ FEATURED ON NAVPLAY</div>
+          <h1 id="heroTitle">Loading featured title…</h1>
+          <div class="hero-meta" id="heroMeta"></div>
+          <p class="hero-overview" id="heroOverview">Discover movies &amp; series with Stremio addons, JS plugins, and in-browser playback.</p>
           <div class="hero-actions">
-            <a class="cta primary" id="heroOpen" href="https://t.me/navvorabot" target="_blank" rel="noopener">▶ &nbsp; Find in Navvora</a>
-            <a class="cta secondary" href="#latest">Explore movies ↓</a>
-          </div>
-          <div class="hero-thumbs" id="heroThumbs"></div>
-        </div>
-        <div class="hero-poster-showcase">
-          <div class="hero-poster-card">
-            <img id="heroPoster" src="" alt="Featured Movie Poster">
-            <span class="badge" id="heroRating">★ 8.0</span>
-            <span class="dub-badge" id="heroDub" style="display:none">DUBBED</span>
+            <button class="btn primary" id="heroPlayBtn">▶ Play / Find Streams</button>
+            <button class="btn glass-dark" id="heroDetailsBtn">ⓘ Details</button>
           </div>
         </div>
+      </section>
+
+      <div id="continueWatchingWrap" hidden>
+        <div class="section-head">
+          <div>
+            <h2>Continue Watching</h2>
+            <p>Pick up right where you left off</p>
+          </div>
+        </div>
+        <div class="poster-row" id="continueWatchingRow"></div>
       </div>
-    </section>
 
-
-    <section class="discovery-bar" aria-label="Quick discovery">
-      <div class="discovery-copy"><span class="discovery-kicker">YOUR NEXT FAVORITE</span><strong>Find something worth watching.</strong></div>
-      <div class="discovery-actions">
-        <button class="quick-action" id="surpriseBtn" type="button">✦ <span>Surprise me</span></button>
-        <button class="quick-action" id="watchlistBtn" type="button">♡ <span>My watchlist</span> <b id="watchlistCount">0</b></button>
-      </div>
-    </section>
-    <section class="watchlist-section" id="watchlistSection" hidden>
-      <div class="section-head"><div><h2>My Watchlist</h2><p>Your saved movies, on this device.</p></div><button class="text-action" id="closeWatchlist" type="button">CLOSE ✕</button></div>
-      <div class="grid" id="watchlistGrid"></div>
-    </section>
-
-    <section class="section" id="latest">
       <div class="section-head">
         <div>
-          <h2 id="sectionTitle">Latest Telugu Movies</h2>
-          <p id="updated">Fresh picks, refreshed daily</p>
+          <h2>Trending Now</h2>
+          <p>Movies &amp; TV Series across TMDB</p>
         </div>
-        <div class="category-tabs" role="group" aria-label="Movie language">
-          <button class="cat-btn active" id="tabTelugu" data-category="telugu" type="button" aria-pressed="true">TELUGU</button>
-          <button class="cat-btn" id="tabTamil" data-category="tamil" type="button" aria-pressed="false">TAMIL</button>
-          <button class="cat-btn" id="tabHindi" data-category="hindi" type="button" aria-pressed="false">HINDI</button>
-          <button class="cat-btn" id="tabHollywood" data-category="hollywood" type="button" aria-pressed="false">HOLLYWOOD</button>
-          <button class="cat-btn" id="tabMalayalam" data-category="malayalam" type="button" aria-pressed="false">MALAYALAM</button>
-          <button class="cat-btn" id="tabKannada" data-category="kannada" type="button" aria-pressed="false">KANNADA</button>
-        </div>
-        <span class="count" id="movieCount">0 MOVIES</span>
       </div>
-      <div class="grid" id="latestGrid"><div class="empty">Loading latest movies…</div></div>
-      <div class="load-wrap">
-        <button class="load-btn" id="loadMore" type="button">
-          <span class="arrow">＋</span> LOAD 7 MORE MOVIES
-        </button>
+      <div class="poster-row" id="trendingRow"></div>
+
+      <div class="section-head">
+        <div>
+          <h2 id="langTitle">Latest Telugu Movies</h2>
+          <p>Multilingual cinema discovery</p>
+        </div>
+        <div class="chip-row" id="langChips">
+          <button class="chip active" data-lang="te" data-label="Telugu">Telugu</button>
+          <button class="chip" data-lang="ta" data-label="Tamil">Tamil</button>
+          <button class="chip" data-lang="hi" data-label="Hindi">Hindi</button>
+          <button class="chip" data-lang="en" data-label="Hollywood">Hollywood</button>
+          <button class="chip" data-lang="ml" data-label="Malayalam">Malayalam</button>
+          <button class="chip" data-lang="kn" data-label="Kannada">Kannada</button>
+        </div>
+      </div>
+      <div class="poster-grid" id="langGrid"></div>
+
+      <div id="addonCatalogsWrap" hidden>
+        <div class="section-head">
+          <div>
+            <h2>Addon Catalogs</h2>
+            <p>Live feeds from your installed Stremio addons</p>
+          </div>
+        </div>
+        <div class="poster-row" id="addonCatalogRow"></div>
       </div>
     </section>
 
-    <section class="search-section" id="searchArea">
-      <div class="section-head"><div><h2>Find Your Movie</h2><p>Search by movie title and discover it on Navvora.</p></div></div>
-      <div class="search-box">
-        <span class="search-icon">⌕</span>
-        <input id="search" type="search" placeholder="Type a movie name to see verified TMDB matches…" autocomplete="off">
-        <span class="search-state" id="searchState"></span>
+    <!-- SEARCH VIEW -->
+    <section class="view" id="view-search">
+      <div class="search-bar glass">
+        <span>⌕</span>
+        <input id="searchInput" type="search" placeholder="Search movies, series, IMDb IDs, or addon catalogs…" autocomplete="off" />
+        <button class="btn sm primary" id="searchBtn">Search</button>
       </div>
-      <div class="search-results" id="searchSection">
-        <div class="section-head"><div><h2>Choose the right movie</h2><p>Choose the exact title to view its details and matching catalogue entries.</p></div></div>
-        <div class="grid" id="searchGrid"></div>
+      <div class="section-head">
+        <div>
+          <h2>Search Results</h2>
+          <p id="searchSubtitle">Type a movie or TV show title to search TMDB &amp; all installed addons.</p>
+        </div>
+      </div>
+      <div class="poster-grid" id="searchGrid">
+        <div class="empty-box" style="grid-column:1/-1">Search for any movie or series above.</div>
       </div>
     </section>
 
-    <footer class="foot">MOVIE METADATA & POSTERS BY · <b>NAVVORA CINEMA</b></footer>
+    <!-- ADDONS & PLUGINS VIEW -->
+    <section class="view" id="view-addons">
+      <div class="section-head">
+        <div>
+          <h2>Addons, JS Plugins &amp; Debrid</h2>
+          <p>Install Stremio addons, Nuvio/NavPlay JS plugin repositories, and Debrid accounts — proxied without CORS errors.</p>
+        </div>
+      </div>
+
+      <div class="panel-grid">
+        <!-- Stremio Addons -->
+        <div class="card-box glass">
+          <h3>Stremio Addons</h3>
+          <p class="muted">Paste any Stremio addon <code>manifest.json</code> URL.</p>
+          <form class="input-row" id="addonInstallForm">
+            <input class="input" id="addonUrlInput" type="url" placeholder="https://.../manifest.json" required />
+            <button class="btn primary sm" type="submit">Install</button>
+          </form>
+          <div class="chip-row" style="margin-bottom:14px">
+            <button class="chip" type="button" data-preset-addon="https://v3-cinemeta.strem.io/manifest.json">+ Cinemeta</button>
+            <button class="chip" type="button" data-preset-addon="https://opensubtitles-v3.strem.io/manifest.json">+ OpenSubtitles v3</button>
+          </div>
+          <div class="list-stack" id="addonsList"></div>
+        </div>
+
+        <!-- Nuvio / NavPlay JS Plugins -->
+        <div class="card-box glass">
+          <h3>NavPlay / Nuvio JS Plugins</h3>
+          <p class="muted">Add a plugin repository <code>manifest.json</code> / <code>repo.json</code> or direct <code>.js</code> scraper URL.</p>
+          <form class="input-row" id="pluginInstallForm">
+            <input class="input" id="pluginUrlInput" type="url" placeholder="https://.../manifest.json or scraper.js" required />
+            <button class="btn primary sm" type="submit">Add Repo</button>
+          </form>
+          <div class="list-stack" id="pluginsList"></div>
+        </div>
+
+        <!-- Debrid Providers -->
+        <div class="card-box glass">
+          <h3>Debrid Accounts</h3>
+          <p class="muted">Automatically resolve torrent/infoHash streams from addons into instant HTTPS playback.</p>
+          <div class="input-row">
+            <select class="input" id="debridProvider">
+              <option value="">None (Direct HTTP/HLS/Plugin streams only)</option>
+              <option value="realdebrid">Real-Debrid</option>
+              <option value="torbox">TorBox</option>
+              <option value="alldebrid">AllDebrid</option>
+              <option value="premiumize">Premiumize</option>
+            </select>
+          </div>
+          <div class="input-row">
+            <input class="input" id="debridApiKey" type="password" placeholder="Paste your Debrid API key / token" />
+            <button class="btn primary sm" id="saveDebridBtn" type="button">Save</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIBRARY VIEW -->
+    <section class="view" id="view-library">
+      <div class="section-head">
+        <div>
+          <h2>My Watchlist</h2>
+          <p>Saved movies &amp; series on this browser</p>
+        </div>
+      </div>
+      <div class="poster-grid" id="watchlistGrid"></div>
+    </section>
+
+    <!-- SETTINGS / APPEARANCE STUDIO VIEW -->
+    <section class="view" id="view-settings">
+      <div class="section-head">
+        <div>
+          <h2>Appearance Studio &amp; Settings</h2>
+          <p>Customize NavPlay's OTT theme, Liquid Glass optics, and playback proxy behavior.</p>
+        </div>
+      </div>
+
+      <div class="panel-grid">
+        <div class="card-box glass">
+          <h3>OTT Experience Theme</h3>
+          <p class="muted">Switch between NavPlay's 4 signature OTT themes.</p>
+          <div class="chip-row" id="ottThemeChips">
+            <button class="chip" data-ott="navplay">NavPlay Liquid Glass</button>
+            <button class="chip" data-ott="netflix">Netflix</button>
+            <button class="chip" data-ott="prime">Prime Video</button>
+            <button class="chip" data-ott="hotstar">Disney+ Hotstar</button>
+          </div>
+
+          <h3 style="margin-top:20px">Color Mode</h3>
+          <div class="chip-row" id="colorModeChips">
+            <button class="chip" data-mode="amoled">AMOLED Black</button>
+            <button class="chip" data-mode="dark">Dark</button>
+            <button class="chip" data-mode="light">Pastel Glass Light</button>
+          </div>
+
+          <h3 style="margin-top:20px">Glass Blur (<span id="blurVal">22</span>px)</h3>
+          <input id="blurSlider" type="range" min="0" max="40" value="22" style="width:100%" />
+        </div>
+
+        <div class="card-box glass">
+          <h3>Playback &amp; Proxy Engine</h3>
+          <p class="muted">Control how NavPlay handles CORS, custom headers, and MKV/HEVC/AC3 streams.</p>
+          <label style="display:block;font-size:12.5px;margin-bottom:6px;color:var(--text-muted)">Addon &amp; Subtitle CORS Proxy</label>
+          <select class="input" id="proxyModeSelect" style="width:100%;margin-bottom:14px">
+            <option value="auto">Auto (Direct first, proxy on CORS fallback)</option>
+            <option value="always">Always Proxy via Node Server (Recommended)</option>
+            <option value="off">Off (Direct browser fetch only)</option>
+          </select>
+
+          <label style="display:block;font-size:12.5px;margin-bottom:6px;color:var(--text-muted)">FFmpeg Stream Compatibility</label>
+          <select class="input" id="ffmpegModeSelect" style="width:100%;margin-bottom:14px">
+            <option value="auto">Auto (Remux MKV/AVI/TS + AAC audio)</option>
+            <option value="remux">Always Remux Video + AAC Audio</option>
+            <option value="transcode">Force H.264 + AAC Transcode (Max compatibility)</option>
+            <option value="direct">Direct Range Proxy only</option>
+          </select>
+
+          <label style="display:block;font-size:12.5px;margin-bottom:6px;color:var(--text-muted)">TMDB API Key</label>
+          <div class="input-row">
+            <input class="input" id="tmdbKeyInput" type="text" />
+            <button class="btn primary sm" id="saveSettingsBtn" type="button">Save</button>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
+  <!-- Mobile Bottom Nav -->
+  <nav class="mobile-nav glass" aria-label="Mobile navigation">
+    <button class="active" data-view="home"><span>⌂</span>Home</button>
+    <button data-view="search"><span>⌕</span>Search</button>
+    <button data-view="addons"><span>✦</span>Addons</button>
+    <button data-view="library"><span>♡</span>Library</button>
+    <button data-view="settings"><span>⚙</span>Settings</button>
+  </nav>
 
-  <div class="modal-backdrop" id="movieModal" aria-hidden="true">
-    <section class="movie-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-      <button class="modal-close" id="modalClose" type="button" aria-label="Close movie details">×</button>
-      <div class="modal-art" id="modalArt"></div>
-      <div class="modal-content">
-        <div class="modal-kicker">NAVVORA MOVIE GUIDE</div>
-        <h2 id="modalTitle">Movie title</h2>
-        <div class="modal-meta" id="modalMeta"></div>
-        <p id="modalOverview"></p>
-        <div class="modal-extra" id="modalGenres"></div>
-        <p class="modal-cast" id="modalCast"></p>
-        <section class="modal-files-section" aria-labelledby="modalFilesHeading">
-          <div class="modal-files-heading">
-            <h3 id="modalFilesHeading">Files on Telegram</h3>
-            <span id="modalFilesCount">LOADING</span>
+  <!-- Details & Stream Resolver Modal -->
+  <div class="modal-backdrop" id="detailsModal" aria-hidden="true">
+    <div class="modal-card">
+      <button class="modal-close" id="closeModal" aria-label="Close">✕</button>
+      <div class="modal-hero" id="modalHero"></div>
+      <div class="modal-body">
+        <div class="modal-title-row">
+          <img class="modal-poster" id="modalPoster" src="" alt="" />
+          <div>
+            <h2 id="modalTitle" style="margin:0 0 6px">Title</h2>
+            <div class="hero-meta" id="modalMeta" style="margin-bottom:10px"></div>
+            <div class="hero-actions">
+              <button class="btn primary sm" id="modalFindStreamsBtn">▶ Find Streams</button>
+              <button class="btn sm" id="modalWatchlistBtn">♡ Watchlist</button>
+            </div>
           </div>
-          <div class="modal-files-list" id="modalFiles">
-            <div class="files-loading">Finding files in Telegram…</div>
+        </div>
+        <p id="modalOverview" style="color:var(--text-muted);font-size:14px;line-height:1.55;margin:0 0 16px"></p>
+
+        <div id="episodePickerWrap" hidden style="margin-bottom:16px">
+          <div class="input-row">
+            <select class="input" id="seasonSelect"></select>
+            <select class="input" id="episodeSelect"></select>
           </div>
-        </section>
-        <div class="modal-actions"><a class="cta primary" id="modalFind" href="#" target="_blank" rel="noopener noreferrer">▶ Find in Navvora</a><button class="cta secondary" id="modalSave" type="button">♡ Save to Watchlist</button></div>
+        </div>
+
+        <div id="streamsSection">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+            <strong style="font-size:14px">Available Streams (Addons &amp; Plugins)</strong>
+            <span id="streamStatus" style="font-size:12.5px;color:var(--text-muted)">Click Find Streams to load</span>
+          </div>
+          <div class="streams-list" id="modalStreamsList"></div>
+        </div>
       </div>
-    </section>
+    </div>
   </div>
 
-  <script src="app.js"></script>
-  <script>
-    window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
-  </script>
-  <script defer src="/_vercel/speed-insights/script.js"></script>
-  <script>
-    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-  </script>
-  <script defer src="/_vercel/insights/script.js"></script>
+  <div class="toast" id="toast" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>
